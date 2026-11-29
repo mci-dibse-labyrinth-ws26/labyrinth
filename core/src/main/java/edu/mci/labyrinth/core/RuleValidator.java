@@ -115,4 +115,129 @@ public final class RuleValidator {
                     + ", was " + size);
         }
     }
+
+    /**
+     * Validates whether a row or column can be pushed (V-05).
+     *
+     * Normal pushes are only allowed on odd indices
+     * inside the board boundaries.
+     *
+     * @param board the current game board
+     * @param index the row or column index to push
+     * @param direction the pushing direction
+     * @throws IllegalArgumentException if the push index is invalid
+     */
+    public static void validatePushIndex(
+        Board board, int index, Direction direction) {
+
+        java.util.Objects.requireNonNull(board, "Board must not be null");
+        java.util.Objects.requireNonNull(direction, "Direction must not be null");
+
+        int size = switch (direction) {
+            case LEFT, RIGHT -> board.rows();
+            case UP, DOWN -> board.cols();
+        };
+
+        if (index <= 0 || index >= size - 1 || index % 2 == 0) {
+            throw new InvalidPushException(
+                "Invalid push index: " + index);
+        }
+    }
+
+
+    /**
+     * Validates the insertion position of a PUSH_TILE request (V-05).
+     *
+     * @param board the current board
+     * @param rowIndex insertion row from the request
+     * @param columnIndex insertion column from the request
+     * @param direction the push direction
+     * @return the validated push
+     * @throws IllegalArgumentException if the insertion position is invalid
+     * @throws NullPointerException if board or direction is null
+     */
+    public static Push validatePushPosition(
+        Board board,
+        int rowIndex,
+        int columnIndex,
+        Direction direction) {
+
+        Objects.requireNonNull(board, "Board must not be null");
+        Objects.requireNonNull(direction, "Direction must not be null");
+
+        int index = switch (direction) {
+            case RIGHT -> {
+                if (columnIndex != 0) {
+                    throw new InvalidPushException(
+                        "RIGHT must start at the left edge");
+                }
+                yield rowIndex;
+            }
+
+            case LEFT -> {
+                if (columnIndex != board.cols() - 1) {
+                    throw new InvalidPushException(
+                        "LEFT must start at the right edge");
+                }
+                yield rowIndex;
+            }
+
+            case DOWN -> {
+                if (rowIndex != 0) {
+                    throw new InvalidPushException(
+                        "DOWN must start at the top edge");
+                }
+                yield columnIndex;
+            }
+
+            case UP -> {
+                if (rowIndex != board.rows() - 1) {
+                    throw new InvalidPushException(
+                        "UP must start at the bottom edge");
+                }
+                yield columnIndex;
+            }
+        };
+
+        // Existing validation for odd indices and board boundaries.
+        validatePushIndex(board, index, direction);
+
+        return new Push(index, direction);
+    }
+
+    /**
+     * Validates that a push does not reverse the previous push (V-06).
+     *
+     * <p>The opposite direction on the same row or column
+     * is forbidden for the next push.</p>
+     *
+     * @param previousPush the previous push, or null if none exists
+     * @param nextPush the proposed push
+     * @throws IllegalArgumentException if the push reverses the previous one
+     * @throws NullPointerException if nextPush is null
+     */
+    public static void validateReversePush(
+        Push previousPush, Push nextPush) {
+
+        java.util.Objects.requireNonNull(
+            nextPush, "Next push must not be null");
+
+        if (previousPush != null && previousPush.isReversedBy(nextPush)) {
+            throw new InvalidPushException(
+                "Reversing the previous push is forbidden");
+        }
+    }
+
+    /**
+     * Validates the absolute tile rotation (V-07).
+     *
+     * @param rotation the absolute orientation in clockwise quarter-turns
+     * @throws IllegalArgumentException if rotation is outside 0 to 3
+     */
+    public static void validatePushRotation(int rotation) {
+        if (rotation < 0 || rotation > 3) {
+            throw new InvalidPushException(
+                "Push rotation must be between 0 and 3");
+        }
+    }
 }

@@ -83,4 +83,5 @@ class BoardValidationTest {
 
         return new Board(rows, cols, tiles, TILE);
     }
+
 }
