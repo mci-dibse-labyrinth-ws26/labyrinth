@@ -1,5 +1,7 @@
 package edu.mci.labyrinth.core;
 
+import java.util.Objects;
+
 /**
  * Checks of the server's check catalog that belong to the game core (Pflichtenheft 6.5).
  *
@@ -87,9 +89,70 @@ public final class RuleValidator {
         };
 
         if (index <= 0 || index >= size - 1 || index % 2 == 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidPushException(
                 "Invalid push index: " + index);
         }
+    }
+
+
+    /**
+     * Validates the insertion position of a PUSH_TILE request (V-05).
+     *
+     * @param board the current board
+     * @param rowIndex insertion row from the request
+     * @param columnIndex insertion column from the request
+     * @param direction the push direction
+     * @return the validated push
+     * @throws IllegalArgumentException if the insertion position is invalid
+     * @throws NullPointerException if board or direction is null
+     */
+    public static Push validatePushPosition(
+        Board board,
+        int rowIndex,
+        int columnIndex,
+        Direction direction) {
+
+        Objects.requireNonNull(board, "Board must not be null");
+        Objects.requireNonNull(direction, "Direction must not be null");
+
+        int index = switch (direction) {
+            case RIGHT -> {
+                if (columnIndex != 0) {
+                    throw new InvalidPushException(
+                        "RIGHT must start at the left edge");
+                }
+                yield rowIndex;
+            }
+
+            case LEFT -> {
+                if (columnIndex != board.cols() - 1) {
+                    throw new InvalidPushException(
+                        "LEFT must start at the right edge");
+                }
+                yield rowIndex;
+            }
+
+            case DOWN -> {
+                if (rowIndex != 0) {
+                    throw new InvalidPushException(
+                        "DOWN must start at the top edge");
+                }
+                yield columnIndex;
+            }
+
+            case UP -> {
+                if (rowIndex != board.rows() - 1) {
+                    throw new InvalidPushException(
+                        "UP must start at the bottom edge");
+                }
+                yield columnIndex;
+            }
+        };
+
+        // Existing validation for odd indices and board boundaries.
+        validatePushIndex(board, index, direction);
+
+        return new Push(index, direction);
     }
 
     /**
@@ -110,7 +173,7 @@ public final class RuleValidator {
             nextPush, "Next push must not be null");
 
         if (previousPush != null && previousPush.isReversedBy(nextPush)) {
-            throw new IllegalArgumentException(
+            throw new InvalidPushException(
                 "Reversing the previous push is forbidden");
         }
     }
@@ -123,7 +186,7 @@ public final class RuleValidator {
      */
     public static void validatePushRotation(int rotation) {
         if (rotation < 0 || rotation > 3) {
-            throw new IllegalArgumentException(
+            throw new InvalidPushException(
                 "Push rotation must be between 0 and 3");
         }
     }

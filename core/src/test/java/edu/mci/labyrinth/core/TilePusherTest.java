@@ -111,13 +111,13 @@ class TilePusherTest {
         Board before = createBoard();
         Board snapshot = createBoard();
 
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.push(
                 before, new Push(0, Direction.RIGHT), 0,null));
 
         assertEquals(snapshot, before);
 
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.push(
                 before, new Push(1, Direction.RIGHT), 4,null));
 
@@ -126,6 +126,7 @@ class TilePusherTest {
 
     @Test
     @Tag("V-06")
+    @Tag("A-08")
     void rejectsReversePushWithoutChangingBoard() {
         Board before = createBoard();
         Board snapshot = createBoard();
@@ -133,7 +134,7 @@ class TilePusherTest {
         Push previous = new Push(1, Direction.RIGHT);
         Push reverse = new Push(1, Direction.LEFT);
 
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.push(before, reverse, 0, previous));
 
         assertEquals(snapshot, before);
@@ -218,6 +219,7 @@ class TilePusherTest {
 
     @Test
     @Tag("A-09")
+    @Tag("A-15")
     void pushWithPlayersMovesAndWrapsPlayers() {
         Board before = createBoard();
 
@@ -245,6 +247,10 @@ class TilePusherTest {
 
         // The returned result remembers the last push.
         assertEquals(push, result.lastPush());
+
+        // Players must occupy different positions after the push.
+        assertEquals(3,
+            java.util.Set.copyOf(result.playerPositions().values()).size());
     }
 
     @Test
@@ -297,19 +303,19 @@ class TilePusherTest {
         Push previous = new Push(1, Direction.RIGHT);
 
         // V-05: invalid row index
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.pushWithPlayers(
                 before, players,
                 new Push(0, Direction.RIGHT), 0, previous));
 
         // V-06: immediate reverse push
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.pushWithPlayers(
                 before, players,
                 new Push(1, Direction.LEFT), 0, previous));
 
         // V-07: invalid rotation
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(InvalidPushException.class, () ->
             TilePusher.pushWithPlayers(
                 before, players,
                 new Push(1, Direction.RIGHT), 4, previous));
