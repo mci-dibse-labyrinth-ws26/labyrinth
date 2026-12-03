@@ -124,7 +124,6 @@ class PathFinderTest {
      * searches once per push (F-402); 2,000 searches leave a wide margin for slow CI machines.
      */
     @Test
-    @Tag("NF-03")
     void staysFastOnLargestBoard() {
         Board board = BoardGenerator.generateBoard(15, 15, new Random(3));
 

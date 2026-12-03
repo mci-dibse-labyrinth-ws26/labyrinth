@@ -60,6 +60,7 @@ class RuleValidatorMoveTargetTest {
 
     @Test
     @Tag("V-08")
+    @Tag("F-212")
     void rejectsTargetOutsideBoard() {
         Map<PlayerColor, Position> figures = Map.of(PlayerColor.RED, TOP_LEFT);
 
@@ -71,6 +72,7 @@ class RuleValidatorMoveTargetTest {
 
     @Test
     @Tag("V-08")
+    @Tag("F-212")
     void rejectsTargetNotConnectedToFigure() {
         Map<PlayerColor, Position> figures = Map.of(PlayerColor.RED, TOP_LEFT);
 
@@ -81,6 +83,8 @@ class RuleValidatorMoveTargetTest {
     @Test
     @Tag("V-09")
     @Tag("A-12")
+    @Tag("A-15")
+    @Tag("F-212")
     void rejectsTargetOccupiedByOtherFigure() {
         Map<PlayerColor, Position> figures = Map.of(
                 PlayerColor.RED, TOP_LEFT,
@@ -93,6 +97,7 @@ class RuleValidatorMoveTargetTest {
     @Test
     @Tag("V-08")
     @Tag("V-09")
+    @Tag("F-212")
     void checksReachabilityBeforeOccupation() {
         Map<PlayerColor, Position> figures = Map.of(
                 PlayerColor.RED, TOP_LEFT,
