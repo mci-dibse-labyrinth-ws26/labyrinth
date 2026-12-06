@@ -1,6 +1,7 @@
 package edu.mci.labyrinth.server.net;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -182,6 +183,48 @@ class LabyrinthServerTest {
                 shortDeadline.stop();
             }
         }
+    }
+
+    @Test
+    void closesSilentConnectionAfterIdleTimeoutWithoutPings() throws Exception {
+        try (ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler()) {
+            LabyrinthServer idle = LabyrinthServer.start(0, handler(scheduler),
+                    Duration.ofSeconds(10), Duration.ofMillis(500));
+            try (TestClient anna = TestClient.connect(idle.port())) {
+                login(anna, "Anna");
+
+                // Jetty's own idle timeout, as seen before pings were enabled.
+                assertEquals(1001, anna.awaitClose());
+            } finally {
+                idle.stop();
+            }
+        }
+    }
+
+    @Test
+    @Tag("F-220")
+    void pingsKeepWaitingPlayerConnected() throws Exception {
+        try (ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler()) {
+            LabyrinthServer pinging = LabyrinthServer.start(0, handler(scheduler),
+                    Duration.ofMillis(100), Duration.ofMillis(500));
+            try (TestClient anna = TestClient.connect(pinging.port())) {
+                login(anna, "Anna");
+
+                Thread.sleep(1500);
+
+                assertFalse(anna.isClosed(), "player in the lobby must stay connected");
+                assertTrue(anna.pings() >= 3, "server must ping, got " + anna.pings());
+                anna.send(PASS_MOVE);
+                assertInstanceOf(ErrorMessage.class, anna.receive());
+            } finally {
+                pinging.stop();
+            }
+        }
+    }
+
+    private static ConnectionHandler handler(TaskScheduler scheduler) {
+        return new ConnectionHandler(new Lobby(4), new MessageCodec(), InstantSource.system(),
+                scheduler, "test");
     }
 
     private static Message login(TestClient client, String username) throws Exception {

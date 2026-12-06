@@ -5,12 +5,14 @@ import edu.mci.labyrinth.protocol.message.Message;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * WebSocket client for tests, built on the JDK's {@code java.net.http} like the desktop client
@@ -18,11 +20,13 @@ import java.util.concurrent.TimeUnit;
  */
 final class TestClient implements AutoCloseable {
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(5);
+    /** Generous, because the first connection of a test run also starts Jetty (cold start). */
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final MessageCodec CODEC = new MessageCodec();
 
     private final BlockingQueue<String> received = new LinkedBlockingQueue<>();
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+    private final AtomicInteger pings = new AtomicInteger();
     private final WebSocket webSocket;
 
     private TestClient(URI uri) {
@@ -56,6 +60,16 @@ final class TestClient implements AutoCloseable {
         return closed.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
+    /** Returns whether the server has closed the connection. */
+    boolean isClosed() {
+        return closed.isDone();
+    }
+
+    /** Number of WebSocket pings received; the JDK client answers each with a pong. */
+    int pings() {
+        return pings.get();
+    }
+
     @Override
     public void close() {
         webSocket.abort();
@@ -72,6 +86,13 @@ final class TestClient implements AutoCloseable {
                 received.add(partial.toString());
                 partial.setLength(0);
             }
+            socket.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onPing(WebSocket socket, ByteBuffer message) {
+            pings.incrementAndGet();
             socket.request(1);
             return null;
         }

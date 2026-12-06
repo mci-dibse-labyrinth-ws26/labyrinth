@@ -4,8 +4,10 @@ import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import io.javalin.Javalin;
 import io.javalin.websocket.WsContext;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The game server's network entry point: a WebSocket endpoint at {@code ws://host:port/game}
@@ -15,6 +17,10 @@ import java.util.Objects;
  * than {@value #MAX_FRAME_BYTES} bytes are cut off by Jetty itself, so the handler can still
  * answer texts between 64 KiB and that limit with {@code INVALID_COMMAND} (V-01), while huge
  * texts cannot fill the memory.
+ *
+ * <p>Jetty closes connections without traffic after {@link #IDLE_TIMEOUT}. Players waiting in
+ * the lobby send nothing, so the server pings every client every {@link #PING_INTERVAL}
+ * (F-220); clients answer with a pong automatically and stay connected.
  */
 public final class LabyrinthServer {
 
@@ -23,6 +29,12 @@ public final class LabyrinthServer {
 
     /** Path of the WebSocket endpoint (F-203). */
     public static final String GAME_PATH = "/game";
+
+    /** Interval of the WebSocket pings that keep idle connections open (F-220). */
+    public static final Duration PING_INTERVAL = Duration.ofSeconds(10);
+
+    /** Time without any traffic after which Jetty closes a connection. */
+    public static final Duration IDLE_TIMEOUT = Duration.ofSeconds(30);
 
     /** Largest text Jetty accepts before closing the connection, twice the V-01 limit. */
     static final int MAX_FRAME_BYTES = 2 * MessageValidator.MAX_MESSAGE_BYTES;
@@ -46,7 +58,7 @@ public final class LabyrinthServer {
         ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler();
         ConnectionHandler handler = new ConnectionHandler(new Lobby(4), new MessageCodec(),
                 InstantSource.system(), scheduler, serverVersion);
-        return start(port, handler, scheduler::close);
+        return start(port, handler, PING_INTERVAL, IDLE_TIMEOUT, scheduler::close);
     }
 
     /**
@@ -57,17 +69,29 @@ public final class LabyrinthServer {
      * @return the running server
      */
     public static LabyrinthServer start(int port, ConnectionHandler handler) {
-        return start(port, handler, () -> { });
+        return start(port, handler, PING_INTERVAL, IDLE_TIMEOUT, () -> { });
     }
 
-    private static LabyrinthServer start(int port, ConnectionHandler handler, Runnable onStop) {
+    /** Variant with shorter ping interval and idle timeout, for tests over a real network. */
+    static LabyrinthServer start(int port, ConnectionHandler handler, Duration pingInterval,
+            Duration idleTimeout) {
+        return start(port, handler, pingInterval, idleTimeout, () -> { });
+    }
+
+    private static LabyrinthServer start(int port, ConnectionHandler handler,
+            Duration pingInterval, Duration idleTimeout, Runnable onStop) {
         Objects.requireNonNull(handler, "Handler must not be null");
         Javalin javalin = Javalin.create(config -> {
             config.startup.showJavalinBanner = false;
-            config.jetty.modifyWebSocketServletFactory(
-                    factory -> factory.setMaxTextMessageSize(MAX_FRAME_BYTES));
+            config.jetty.modifyWebSocketServletFactory(factory -> {
+                factory.setMaxTextMessageSize(MAX_FRAME_BYTES);
+                factory.setIdleTimeout(idleTimeout);
+            });
             config.routes.ws(GAME_PATH, ws -> {
-                ws.onConnect(ctx -> handler.onConnect(new JavalinConnection(ctx)));
+                ws.onConnect(ctx -> {
+                    ctx.enableAutomaticPings(pingInterval.toMillis(), TimeUnit.MILLISECONDS);
+                    handler.onConnect(new JavalinConnection(ctx));
+                });
                 ws.onMessage(ctx -> handler.onMessage(new JavalinConnection(ctx), ctx.message()));
                 ws.onClose(ctx -> handler.onClose(new JavalinConnection(ctx)));
             });
