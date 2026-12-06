@@ -28,21 +28,25 @@ public final class LabyrinthServer {
     static final int MAX_FRAME_BYTES = 2 * MessageValidator.MAX_MESSAGE_BYTES;
 
     private final Javalin javalin;
+    private final Runnable onStop;
 
-    private LabyrinthServer(Javalin javalin) {
+    private LabyrinthServer(Javalin javalin, Runnable onStop) {
         this.javalin = javalin;
+        this.onStop = onStop;
     }
 
     /**
-     * Starts a server with an empty lobby for four players.
+     * Starts a server with an empty lobby for four players, real time and its own scheduler.
      *
      * @param port the port to listen on; 0 picks a free port
      * @param serverVersion version reported in {@code SERVER_INFO}
      * @return the running server
      */
     public static LabyrinthServer start(int port, String serverVersion) {
-        return start(port, new ConnectionHandler(
-                new Lobby(4), new MessageCodec(), InstantSource.system(), serverVersion));
+        ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler();
+        ConnectionHandler handler = new ConnectionHandler(new Lobby(4), new MessageCodec(),
+                InstantSource.system(), scheduler, serverVersion);
+        return start(port, handler, scheduler::close);
     }
 
     /**
@@ -53,6 +57,10 @@ public final class LabyrinthServer {
      * @return the running server
      */
     public static LabyrinthServer start(int port, ConnectionHandler handler) {
+        return start(port, handler, () -> { });
+    }
+
+    private static LabyrinthServer start(int port, ConnectionHandler handler, Runnable onStop) {
         Objects.requireNonNull(handler, "Handler must not be null");
         Javalin javalin = Javalin.create(config -> {
             config.startup.showJavalinBanner = false;
@@ -65,7 +73,7 @@ public final class LabyrinthServer {
             });
         });
         javalin.start(port);
-        return new LabyrinthServer(javalin);
+        return new LabyrinthServer(javalin, onStop);
     }
 
     /**
@@ -78,10 +86,11 @@ public final class LabyrinthServer {
     }
 
     /**
-     * Stops the server and closes all connections.
+     * Stops the server, closes all connections and ends its scheduler.
      */
     public void stop() {
         javalin.stop();
+        onStop.run();
     }
 
     /** Connects a Javalin WebSocket context to the {@link ClientConnection} interface. */

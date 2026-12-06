@@ -21,9 +21,58 @@ import org.junit.jupiter.api.Test;
 class ConnectionHandlerTest {
 
     private final TestClock clock = new TestClock();
+    private final ManualScheduler scheduler = new ManualScheduler();
     private final Lobby lobby = new Lobby(2);
     private final ConnectionHandler handler =
-            new ConnectionHandler(lobby, new MessageCodec(), clock, "1.2.3");
+            new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler, "1.2.3");
+
+    @Test
+    @Tag("A-47")
+    void closesConnectionWithoutConnectAfterTenSeconds() {
+        FakeConnection anna = connect("a");
+
+        scheduler.advance(ConnectionHandler.CONNECT_TIMEOUT.minusMillis(1));
+        assertFalse(anna.isClosed());
+
+        scheduler.advance(Duration.ofMillis(1));
+        assertTrue(anna.isClosed());
+        assertEquals(ClientConnection.POLICY_VIOLATION, anna.closeStatus());
+    }
+
+    @Test
+    @Tag("A-47")
+    void loginStopsTheDeadline() {
+        FakeConnection anna = login("a", "Anna");
+
+        assertEquals(0, scheduler.pending());
+        scheduler.advance(ConnectionHandler.CONNECT_TIMEOUT.plusSeconds(1));
+
+        assertFalse(anna.isClosed());
+    }
+
+    @Test
+    @Tag("A-47")
+    void rejectedLoginKeepsTheDeadlineRunning() {
+        login("a", "Anna");
+        login("b", "Ben");
+        FakeConnection carla = login("c", "Carla");
+
+        scheduler.advance(ConnectionHandler.CONNECT_TIMEOUT);
+
+        assertTrue(carla.isClosed());
+    }
+
+    @Test
+    @Tag("A-47")
+    void closedConnectionStopsTheDeadline() {
+        FakeConnection anna = connect("a");
+
+        handler.onClose(anna);
+        scheduler.advance(ConnectionHandler.CONNECT_TIMEOUT);
+
+        assertEquals(0, scheduler.pending());
+        assertFalse(anna.isClosed());
+    }
 
     @Test
     @Tag("F-203")
@@ -219,13 +268,17 @@ class ConnectionHandlerTest {
     void rejectsMissingArguments() {
         MessageCodec codec = new MessageCodec();
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(null, codec, clock, "1"));
+                () -> new ConnectionHandler(null, codec, clock, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, null, clock, "1"));
+                () -> new ConnectionHandler(lobby, null, clock, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, null, "1"));
+                () -> new ConnectionHandler(lobby, codec, null, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, clock, null));
+                () -> new ConnectionHandler(lobby, codec, clock, null, "1"));
+        assertThrows(NullPointerException.class,
+                () -> new ConnectionHandler(lobby, codec, clock, scheduler, null));
+        assertThrows(NullPointerException.class,
+                () -> new ConnectionHandler(lobby, codec, clock, scheduler, null, "1"));
     }
 
     private FakeConnection connect(String id) {

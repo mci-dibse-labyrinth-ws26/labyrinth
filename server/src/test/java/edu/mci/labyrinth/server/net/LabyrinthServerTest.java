@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
 import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
@@ -11,6 +12,9 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.server.ServerVersion;
+import edu.mci.labyrinth.server.lobby.Lobby;
+import java.time.Duration;
+import java.time.InstantSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -156,6 +160,27 @@ class LabyrinthServerTest {
             ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class,
                     login(again, "Anna"));
             assertEquals(PlayerColor.RED, ack.data().playerColor());
+        }
+    }
+
+    @Test
+    @Tag("A-47")
+    void closesConnectionWithoutConnectAfterDeadline() throws Exception {
+        try (ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler()) {
+            ConnectionHandler handler = new ConnectionHandler(new Lobby(4), new MessageCodec(),
+                    InstantSource.system(), scheduler, Duration.ofMillis(300), "test");
+            LabyrinthServer shortDeadline = LabyrinthServer.start(0, handler);
+            try (TestClient silent = TestClient.connect(shortDeadline.port());
+                    TestClient polite = TestClient.connect(shortDeadline.port())) {
+                silent.receive();
+                login(polite, "Anna");
+
+                assertEquals(ClientConnection.POLICY_VIOLATION, silent.awaitClose());
+                polite.send(PASS_MOVE);
+                assertInstanceOf(ErrorMessage.class, polite.receive());
+            } finally {
+                shortDeadline.stop();
+            }
         }
     }
 
