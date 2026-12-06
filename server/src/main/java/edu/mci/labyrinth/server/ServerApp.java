@@ -2,14 +2,16 @@ package edu.mci.labyrinth.server;
 
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.protocol.ProtocolVersion;
+import edu.mci.labyrinth.server.net.LabyrinthServer;
 import java.util.Arrays;
 import javafx.application.Application;
 
 /**
  * Entry point of the game server.
  *
- * <p>Opens the server window by default. With the command line option
- * {@code --headless} the server runs without a window (S-04, F-237).
+ * <p>Starts the WebSocket endpoint on port {@value LabyrinthServer#DEFAULT_PORT} and opens the
+ * server window. With the command line option {@code --headless} the server runs without a
+ * window (S-04, F-237) until the process is stopped.
  */
 public final class ServerApp {
 
@@ -25,10 +27,15 @@ public final class ServerApp {
      *             server without a window
      */
     public static void main(String[] args) {
+        LabyrinthServer server =
+                LabyrinthServer.start(LabyrinthServer.DEFAULT_PORT, ServerVersion.current());
+        System.out.println(banner() + " auf Port " + server.port());
+
         if (isHeadless(args)) {
-            System.out.println(banner());
+            Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
         } else {
             Application.launch(ServerWindow.class, args);
+            server.stop();
         }
     }
 
@@ -37,7 +44,8 @@ public final class ServerApp {
     }
 
     static String banner() {
-        return "Labyrinth-Server (Protokoll " + ProtocolVersion.CURRENT
-                + ", Spielbrett " + Board.DEFAULT_SIZE + "x" + Board.DEFAULT_SIZE + ")";
+        return "Labyrinth-Server " + ServerVersion.current() + " (Protokoll "
+                + ProtocolVersion.CURRENT + ", Spielbrett " + Board.DEFAULT_SIZE + "x"
+                + Board.DEFAULT_SIZE + ")";
     }
 }
