@@ -8,6 +8,18 @@ plugins {
 dependencies {
     implementation(project(":protocol"))
     implementation(project(":core"))
+    implementation(libs.javalin)
+    runtimeOnly(libs.logback.classic)
+}
+
+// Projektversion aus gradle.properties als serverVersion in SERVER_INFO (A-46).
+// Als Ressource statt im JAR-Manifest, damit sie auch bei run und in Tests verfügbar ist.
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("**/server-version.properties") {
+        expand("version" to version)
+    }
 }
 
 javafx {

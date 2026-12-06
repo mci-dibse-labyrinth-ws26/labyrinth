@@ -1,0 +1,105 @@
+package edu.mci.labyrinth.server.net;
+
+import edu.mci.labyrinth.protocol.codec.MessageCodec;
+import edu.mci.labyrinth.server.lobby.Lobby;
+import io.javalin.Javalin;
+import io.javalin.websocket.WsContext;
+import java.time.InstantSource;
+import java.util.Objects;
+
+/**
+ * The game server's network entry point: a WebSocket endpoint at {@code ws://host:port/game}
+ * (F-203), built on Javalin.
+ *
+ * <p>The server only passes WebSocket events on to the {@link ConnectionHandler}. Texts larger
+ * than {@value #MAX_FRAME_BYTES} bytes are cut off by Jetty itself, so the handler can still
+ * answer texts between 64 KiB and that limit with {@code INVALID_COMMAND} (V-01), while huge
+ * texts cannot fill the memory.
+ */
+public final class LabyrinthServer {
+
+    /** Port of the game server unless configured otherwise (Pflichtenheft 6.6). */
+    public static final int DEFAULT_PORT = 9000;
+
+    /** Path of the WebSocket endpoint (F-203). */
+    public static final String GAME_PATH = "/game";
+
+    /** Largest text Jetty accepts before closing the connection, twice the V-01 limit. */
+    static final int MAX_FRAME_BYTES = 2 * MessageValidator.MAX_MESSAGE_BYTES;
+
+    private final Javalin javalin;
+
+    private LabyrinthServer(Javalin javalin) {
+        this.javalin = javalin;
+    }
+
+    /**
+     * Starts a server with an empty lobby for four players.
+     *
+     * @param port the port to listen on; 0 picks a free port
+     * @param serverVersion version reported in {@code SERVER_INFO}
+     * @return the running server
+     */
+    public static LabyrinthServer start(int port, String serverVersion) {
+        return start(port, new ConnectionHandler(
+                new Lobby(4), new MessageCodec(), InstantSource.system(), serverVersion));
+    }
+
+    /**
+     * Starts a server that passes all connections to the given handler.
+     *
+     * @param port the port to listen on; 0 picks a free port
+     * @param handler handles connecting clients
+     * @return the running server
+     */
+    public static LabyrinthServer start(int port, ConnectionHandler handler) {
+        Objects.requireNonNull(handler, "Handler must not be null");
+        Javalin javalin = Javalin.create(config -> {
+            config.startup.showJavalinBanner = false;
+            config.jetty.modifyWebSocketServletFactory(
+                    factory -> factory.setMaxTextMessageSize(MAX_FRAME_BYTES));
+            config.routes.ws(GAME_PATH, ws -> {
+                ws.onConnect(ctx -> handler.onConnect(new JavalinConnection(ctx)));
+                ws.onMessage(ctx -> handler.onMessage(new JavalinConnection(ctx), ctx.message()));
+                ws.onClose(ctx -> handler.onClose(new JavalinConnection(ctx)));
+            });
+        });
+        javalin.start(port);
+        return new LabyrinthServer(javalin);
+    }
+
+    /**
+     * Returns the port the server listens on.
+     *
+     * @return the port, also when 0 was requested
+     */
+    public int port() {
+        return javalin.port();
+    }
+
+    /**
+     * Stops the server and closes all connections.
+     */
+    public void stop() {
+        javalin.stop();
+    }
+
+    /** Connects a Javalin WebSocket context to the {@link ClientConnection} interface. */
+    private record JavalinConnection(WsContext ctx) implements ClientConnection {
+
+        @Override
+        public String id() {
+            return ctx.sessionId();
+        }
+
+        @Override
+        public void send(String text) {
+            ctx.send(text);
+        }
+
+        @Override
+        public void close(int status, String reason) {
+            ctx.closeSession(status, reason);
+        }
+    }
+}

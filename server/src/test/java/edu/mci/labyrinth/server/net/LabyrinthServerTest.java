@@ -1,0 +1,167 @@
+package edu.mci.labyrinth.server.net;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
+import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
+import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
+import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.server.ServerVersion;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Tests the running server over a real WebSocket connection with a test client.
+ */
+class LabyrinthServerTest {
+
+    private static final String PASS_MOVE = "{\"type\":\"PASS_MOVE\",\"data\":{}}";
+
+    private LabyrinthServer server;
+
+    @BeforeEach
+    void startServer() {
+        server = LabyrinthServer.start(0, ServerVersion.current());
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop();
+    }
+
+    @Test
+    @Tag("F-203")
+    void sendsServerInfoWithProjectVersion() throws Exception {
+        try (TestClient client = TestClient.connect(server.port())) {
+            ServerInfoMessage info = assertInstanceOf(ServerInfoMessage.class, client.receive());
+
+            assertEquals(ServerVersion.current(), info.data().serverVersion());
+            assertTrue(info.data().serverTime().endsWith("Z"));
+        }
+    }
+
+    @Test
+    @Tag("F-204")
+    @Tag("V-16")
+    void playersLogInAndGetColorsInJoinOrder() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port());
+                TestClient ben = TestClient.connect(server.port())) {
+            ConnectAckMessage annaAck = assertInstanceOf(ConnectAckMessage.class,
+                    login(anna, "Anna"));
+            ConnectAckMessage benAck = assertInstanceOf(ConnectAckMessage.class,
+                    login(ben, "Ben"));
+
+            assertEquals(PlayerColor.RED, annaAck.data().playerColor());
+            assertTrue(annaAck.data().isAdmin());
+            assertEquals(PlayerColor.BLUE, benAck.data().playerColor());
+        }
+    }
+
+    @Test
+    @Tag("V-16")
+    void rejectsTakenUsername() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port());
+                TestClient other = TestClient.connect(server.port())) {
+            login(anna, "Anna");
+
+            ErrorMessage error = assertInstanceOf(ErrorMessage.class, login(other, "ANNA"));
+
+            assertEquals(ErrorCode.USERNAME_TAKEN, error.data().errorCode());
+        }
+    }
+
+    @Test
+    @Tag("V-01")
+    void rejectsInvalidMessage() throws Exception {
+        try (TestClient client = TestClient.connect(server.port())) {
+            client.receive();
+
+            client.send("this is not json");
+
+            ErrorMessage error = assertInstanceOf(ErrorMessage.class, client.receive());
+            assertEquals(ErrorCode.INVALID_COMMAND, error.data().errorCode());
+        }
+    }
+
+    @Test
+    @Tag("V-01")
+    void rejectsMessageOfSixtyFourKibibytes() throws Exception {
+        try (TestClient client = TestClient.connect(server.port())) {
+            client.receive();
+
+            client.send("x".repeat(MessageValidator.MAX_MESSAGE_BYTES));
+
+            ErrorMessage error = assertInstanceOf(ErrorMessage.class, client.receive());
+            assertEquals(ErrorCode.INVALID_COMMAND, error.data().errorCode());
+        }
+    }
+
+    @Test
+    @Tag("V-17")
+    void rejectsMessagesSentFasterThanAllowed() throws Exception {
+        try (TestClient client = TestClient.connect(server.port())) {
+            client.receive();
+
+            int messages = 40;
+            for (int message = 0; message < messages; message++) {
+                client.send(PASS_MOVE);
+            }
+
+            int tooFast = 0;
+            int notConnected = 0;
+            for (int answer = 0; answer < messages; answer++) {
+                ErrorMessage error = assertInstanceOf(ErrorMessage.class, client.receive());
+                if (error.data().errorCode() == ErrorCode.INVALID_COMMAND) {
+                    tooFast++;
+                } else {
+                    notConnected++;
+                }
+            }
+
+            // The first 20 pass the rate check and fail only because nobody logged in.
+            assertTrue(notConnected >= MessageRateLimiter.MAX_MESSAGES_PER_SECOND);
+            assertTrue(tooFast > 0, "messages above the rate must be rejected");
+        }
+    }
+
+    @Test
+    void closesConnectionAfterTooManyRejections() throws Exception {
+        try (TestClient client = TestClient.connect(server.port())) {
+            client.receive();
+
+            for (int message = 0; message <= ConnectionHandler.MAX_REJECTIONS; message++) {
+                client.send("not json");
+            }
+
+            assertEquals(ClientConnection.POLICY_VIOLATION, client.awaitClose());
+        }
+    }
+
+    @Test
+    @Tag("A-40")
+    void disconnectFreesNameForNextPlayer() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port())) {
+            login(anna, "Anna");
+            anna.send("{\"type\":\"DISCONNECT\",\"data\":{}}");
+            assertEquals(ClientConnection.NORMAL_CLOSURE, anna.awaitClose());
+        }
+
+        try (TestClient again = TestClient.connect(server.port())) {
+            ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class,
+                    login(again, "Anna"));
+            assertEquals(PlayerColor.RED, ack.data().playerColor());
+        }
+    }
+
+    private static Message login(TestClient client, String username) throws Exception {
+        assertInstanceOf(ServerInfoMessage.class, client.receive());
+        client.send("{\"type\":\"CONNECT\",\"data\":{\"username\":\"" + username + "\"}}");
+        return client.receive();
+    }
+}

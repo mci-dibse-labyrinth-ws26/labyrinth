@@ -9,6 +9,7 @@ import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
 import edu.mci.labyrinth.protocol.message.command.ConnectMessage;
 import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
+import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -105,6 +106,13 @@ class MessageValidatorTest {
 
         assertTrue(text.length() < MessageValidator.MAX_MESSAGE_BYTES);
         assertRejected(text, MessageValidator.UNKNOWN_TYPE);
+    }
+
+    @Test
+    void namesTypeOfClientCommand() throws InvalidCommandException {
+        assertEquals("CONNECT", MessageValidator.typeOf(validator.validate(CONNECT)));
+        assertEquals(MessageValidator.UNKNOWN_TYPE, MessageValidator.typeOf(new ServerInfoMessage(
+                new ServerInfoMessage.Data("0.1.0", "2026-12-01T10:00:00Z", "Hi"))));
     }
 
     @Test

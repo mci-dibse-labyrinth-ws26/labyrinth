@@ -14,8 +14,8 @@ import edu.mci.labyrinth.protocol.message.command.SetAiModeMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
 import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Checks that an incoming text is a valid client command (V-01).
@@ -33,17 +33,17 @@ public final class MessageValidator {
     /** Correlation type used when the type of a rejected message cannot be read. */
     public static final String UNKNOWN_TYPE = "UNKNOWN";
 
-    /** Messages a client may send; server events sent by a client are rejected. */
-    private static final Set<Class<? extends Message>> CLIENT_COMMANDS = Set.of(
-            ConnectMessage.class,
-            DisconnectMessage.class,
-            StartGameMessage.class,
-            PushTileMessage.class,
-            MoveFigureMessage.class,
-            PassMoveMessage.class,
-            UseBonusMessage.class,
-            SetAiModeMessage.class,
-            RematchRequestMessage.class);
+    /** Messages a client may send, with their type; server events from a client are rejected. */
+    private static final Map<Class<? extends Message>, String> CLIENT_COMMANDS = Map.of(
+            ConnectMessage.class, "CONNECT",
+            DisconnectMessage.class, "DISCONNECT",
+            StartGameMessage.class, "START_GAME",
+            PushTileMessage.class, "PUSH_TILE",
+            MoveFigureMessage.class, "MOVE_FIGURE",
+            PassMoveMessage.class, "PASS_MOVE",
+            UseBonusMessage.class, "USE_BONUS",
+            SetAiModeMessage.class, "SET_AI_MODE",
+            RematchRequestMessage.class, "REMATCH_REQUEST");
 
     private final MessageCodec codec;
 
@@ -83,10 +83,20 @@ public final class MessageValidator {
             throw new InvalidCommandException(UNKNOWN_TYPE, exception.getMessage());
         }
 
-        if (!CLIENT_COMMANDS.contains(message.getClass())) {
+        if (!CLIENT_COMMANDS.containsKey(message.getClass())) {
             throw new InvalidCommandException(UNKNOWN_TYPE,
                     "Clients must not send " + message.getClass().getSimpleName());
         }
         return message;
+    }
+
+    /**
+     * Returns the protocol type of a client command, used as {@code correlationType}.
+     *
+     * @param command a client command returned by {@link #validate}
+     * @return the type, for example {@code CONNECT}, or {@link #UNKNOWN_TYPE}
+     */
+    public static String typeOf(Message command) {
+        return CLIENT_COMMANDS.getOrDefault(command.getClass(), UNKNOWN_TYPE);
     }
 }
