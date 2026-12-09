@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
 
 /**
  * Tests the running server over a real WebSocket connection with a test client.
@@ -222,6 +223,32 @@ class LabyrinthServerTest {
         }
     }
 
+    @Test
+    @Tag("F-206")
+    @Tag("A-20")
+    void serverOperatorCanStartGame() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port());
+             TestClient ben = TestClient.connect(server.port())) {
+
+            login(anna, "Anna");
+            login(ben, "Ben");
+
+            assertTrue(server.startGame());
+            assertFalse(server.startGame());
+        }
+    }
+
+    @Test
+    @Tag("V-14")
+    void serverOperatorCannotStartWithOnePlayer() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port())) {
+
+            login(anna, "Anna");
+
+            assertFalse(server.startGame());
+        }
+    }
+
     private static ConnectionHandler handler(TaskScheduler scheduler) {
         return new ConnectionHandler(new Lobby(4), new MessageCodec(), InstantSource.system(),
                 scheduler, "test");
@@ -230,6 +257,13 @@ class LabyrinthServerTest {
     private static Message login(TestClient client, String username) throws Exception {
         assertInstanceOf(ServerInfoMessage.class, client.receive());
         client.send("{\"type\":\"CONNECT\",\"data\":{\"username\":\"" + username + "\"}}");
-        return client.receive();
+
+        Message response = client.receive();
+
+        if (response instanceof ConnectAckMessage) {
+            assertInstanceOf(LobbyStateMessage.class, client.receive());
+        }
+
+        return response;
     }
 }

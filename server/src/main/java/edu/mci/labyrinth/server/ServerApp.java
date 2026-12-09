@@ -27,15 +27,16 @@ public final class ServerApp {
      *             server without a window
      */
     public static void main(String[] args) {
-        LabyrinthServer server =
-                LabyrinthServer.start(LabyrinthServer.DEFAULT_PORT, ServerVersion.current());
-        System.out.println(banner() + " auf Port " + server.port());
-
         if (isHeadless(args)) {
+            LabyrinthServer server = LabyrinthServer.start(
+                LabyrinthServer.DEFAULT_PORT,
+                ServerVersion.current());
+
+            System.out.println(banner() + " auf Port " + server.port());
+
             Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
         } else {
             Application.launch(ServerWindow.class, args);
-            server.stop();
         }
     }
 
