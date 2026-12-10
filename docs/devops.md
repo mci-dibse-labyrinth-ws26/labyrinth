@@ -287,8 +287,8 @@ Zusätzlich, außerhalb des Katalogs:
 **Projektversion:** `version=0.1.0` in `gradle.properties` gilt für alle
 Module und folgt Semantic Versioning (Pflichtenheft 12.4). Sie steht in den
 Dateinamen der Pakete (`server-0.1.0.zip`) und wird später als
-`serverVersion` in `SERVER_INFO` gemeldet (A-46). Wann sie erhöht wird, legt
-Abschnitt 7 fest (geplant).
+`serverVersion` in `SERVER_INFO` gemeldet (A-46). Wann sie erhöht wird, steht
+in Abschnitt 7.3.
 
 ### 4.7 Java-Version und Toolchain
 
@@ -487,7 +487,8 @@ Danach einmal bauen und alle geänderten Dateien unter `gradle/wrapper/` sowie
 GitHub Actions baut und testet das Projekt automatisch auf einem frischen
 Linux-Rechner ([ADR 0007](adr/0007-ci-mit-github-actions.md)). Damit läuft der
 Build regelmäßig auf drei Betriebssystemen: Windows und macOS im Team, Linux in
-der Pipeline.
+der Pipeline. Vor Abgaben kommt ein Plattformtest unter Windows und macOS dazu
+(5.8, [ADR 0009](adr/0009-plattformtest-per-knopfdruck.md)).
 
 ### 5.1 Überblick
 
@@ -596,10 +597,38 @@ eigenen Nutzungsbedingungen ([ADR 0007](adr/0007-ci-mit-github-actions.md)).
   Action läuft mit Zugriff auf den Code des Repositorys.
 - Der Job heißt `build`. Unter diesem Namen ist er die Pflicht-Prüfung im
   Branch-Schutz; wer ihn umbenennt, muss den Branch-Schutz anpassen.
+- Dieselben Actions stehen in `build.yml` und `plattformtest.yml` (5.8). Eine
+  neue Hauptversion wird in beiden Dateien eingetragen.
 
-### 5.8 Geplante Erweiterungen
+### 5.8 Plattformtest (Windows, macOS)
 
-- Releases bei Abgabe-Tags (Abschnitt 7).
+Vor Abgaben baut und testet ein zweiter Workflow das Projekt zusätzlich unter
+Windows und macOS ([ADR 0009](adr/0009-plattformtest-per-knopfdruck.md)).
+Gestartet wird er von Hand, als Schritt der Checkliste in Abschnitt 7.4.
+
+| Was | Wert |
+|---|---|
+| Datei | `.github/workflows/plattformtest.yml` |
+| Rechner | `windows-latest` und `macos-latest` als Matrix; beide laufen immer zu Ende (`fail-fast: false`) |
+| Java, Befehl, Schritte | wie bei `build` (5.1, 5.3) |
+| Auslöser | von Hand: Tab *Actions* → *Plattformtest* → *Run workflow*; zusätzlich bei Pull Requests, die `plattformtest.yml` ändern |
+| Name der Prüfungen | `Plattformtest (windows-latest)`, `Plattformtest (macos-latest)`; keine Pflicht-Prüfung im Branch-Schutz |
+| Berichte | Artefakte `testberichte-windows-latest` und `testberichte-macos-latest`, 14 Tage aufbewahrt |
+| Zeitlimit | 20 Minuten je System |
+| Eingerichtet | 10.12.2026 |
+
+- *Run workflow* fragt nach dem Branch; vor einer Abgabe ist das `main`. Von
+  Hand starten lässt sich ein Workflow erst, wenn er auf `main` liegt. Darum
+  läuft er zusätzlich in Pull Requests, die ihn selbst ändern.
+- Der Schritt „Bauen und testen“ läuft mit `shell: bash`. Auf Windows wäre
+  sonst PowerShell aktiv; so gilt `./gradlew` auf beiden Systemen.
+- Rot nur unter Windows oder macOS: Ursachen wie in 5.6, Punkt 4. Den
+  fehlgeschlagenen Job erkennt man am Namen in Klammern.
+
+### 5.9 Geplante Erweiterungen
+
+- Optional: GitHub Release je Abgabe-Tag mit den Paketen aus `distZip`
+  (Abschnitt 7). Dafür bräuchte der Workflow `contents: write`.
 
 ## 6. Branch-Schutz
 
@@ -646,15 +675,91 @@ Abschnitt 8; eine geänderte Entscheidung bekommt eine neue ADR.
 
 ## 7. Releases und Tags
 
-*Geplant.* Zu jeder Abgabe wird der abgegebene Stand auf `main` mit einem
-Git-Tag markiert, damit jederzeit nachvollziehbar ist, was abgegeben wurde.
+Jede Abgabe oder Vorführung mit lauffähiger Software wird vorher auf Windows,
+macOS und Linux geprüft und danach auf `main` mit einem Git-Tag markiert
+(Pflichtenheft NF-08, R-06; Testplan 4.4, 7.4). So ist jederzeit
+nachvollziehbar, welcher Stand abgegeben oder vorgeführt wurde.
 
-| Datum | Abgabe |
+### 7.1 Abgaben mit Tag
+
+| Datum | Anlass | Tag |
+|---|---|---|
+| 15.12.2026 | Zwischenpräsentation | `abgabe-2026-12-15-zwischenpraesentation` |
+| 24.01.2027 | Finale Abgabe | `abgabe-2027-01-24-finale-abgabe` |
+| 03.02.2027 | Abschlusspräsentation | `abgabe-2027-02-03-abschlusspraesentation` |
+
+- Die Zwischenpräsentation ist am 15.12.2026; Pflichtenheft v1.2 (12.2) nennt
+  noch den 16.12., der Termin wurde von der Lehrveranstaltung korrigiert.
+- Reine Dokument-Abgaben (Pflichtenheft 25.10.2026, Testplan 22.11.2026)
+  bekommen keinen Tag. Abgabezeitpunkt und Dokument hält das Abgabesystem der
+  Lehrveranstaltung fest (Entscheidung 20.11.2026).
+
+### 7.2 Tag-Schema
+
+- Name: `abgabe-JJJJ-MM-TT-<anlass>`, also Datum der Abgabe und Anlass, klein
+  geschrieben, ohne Umlaute, mit Bindestrichen.
+- Immer als **kommentierter Tag** (`git tag -a`). Er speichert, wer ihn wann
+  gesetzt hat, und eine Nachricht mit Anlass und Version.
+- Gesetzt auf dem Commit auf `main`, der abgegeben wird. Ein gesetzter Tag
+  wird weder verschoben noch gelöscht; wird nach der Abgabe nachgebessert, ist
+  das ein neuer Stand.
+- Den Tag setzt DevOps.
+
+### 7.3 Projektversion
+
+Die Projektversion in `gradle.properties` (4.6) wird mit jeder Abgabe mit
+lauffähiger Software erhöht, nach Semantic Versioning (Pflichtenheft 12.4):
+
+| Abgabe | Version |
 |---|---|
-| 25.10.2026 | Pflichtenheft |
-| 22.11.2026 | Testplan und Unit Tests |
-| 16.12.2026 | Zwischenpräsentation |
-| 24.01.2027 | Finale Abgabe |
+| Zwischenpräsentation (Durchstich ohne Boni) | 0.2.0 |
+| Finale Abgabe (voller Funktionsumfang) | 1.0.0 |
+| Fehlerbehebungen bis zur Abschlusspräsentation | 1.0.1, 1.0.2 … |
+
+Erhöht wird per eigenem Pull Request vor dem Start-Test (7.4, Schritt 2),
+damit `serverVersion` in `SERVER_INFO` (A-46) zum abgegebenen Stand passt.
+
+### 7.4 Checkliste vor einer Abgabe
+
+Spätestens am Tag vor der Abgabe, in dieser Reihenfolge:
+
+1. **Stand festlegen.** Alle Pull Requests für die Abgabe sind gemergt. Im
+   Team-Chat Bescheid geben, dass bis zum Tag nichts mehr gemergt wird und wer
+   welches System testet (Testplan 7.5).
+2. **Version erhöhen** (7.3): Pull Request mit dem Titel
+   `chore(AIP6-<nr>): bump version to <x.y.z>`.
+3. **Pipeline grün:** Der Lauf `build` auf dem letzten Commit von `main` ist
+   grün (Abschnitt 5).
+4. **Plattformtest starten:** Tab *Actions* → *Plattformtest* →
+   *Run workflow* → Branch `main`. Beide Jobs grün (5.8).
+5. **Start-Test auf drei Systemen.** Auf jedem System `main` holen
+   (`git switch main; git pull`), dann:
+   - Server starten: `.\gradlew.bat :server:run` (macOS/Linux: `./gradlew`)
+   - in zwei weiteren Terminals je einen Client: `.\gradlew.bat :client-desktop:run`
+   - mit beiden Clients anmelden, Partie starten, einen Zug spielen
+     (einschieben und ziehen)
+
+   Linux: Wer keinen Linux-Rechner hat, nimmt WSL 2 mit grafischer Oberfläche
+   (WSLg, ab Windows 11) oder eine virtuelle Maschine.
+6. **Testprotokoll einchecken** nach der Vorlage in
+   [`docs/testprotokolle/`](testprotokolle/README.md), per Pull Request
+   (Testplan 4.4).
+7. **Tag setzen** auf `main` nach dem Merge des Protokolls (Beispiel
+   Zwischenpräsentation):
+
+   ```powershell
+   git switch main; git pull
+   git tag -a abgabe-2026-12-15-zwischenpraesentation -m "Zwischenpräsentation 15.12.2026, Version 0.2.0"
+   git push origin abgabe-2026-12-15-zwischenpraesentation
+   ```
+
+   Der Merge des Protokolls ändert nur `docs/`; getagt ist also derselbe Code,
+   der getestet wurde.
+8. **Kontrollieren:** Der Tag steht auf GitHub unter *Tags* und zeigt auf den
+   erwarteten Commit.
+
+Schlägt Schritt 3, 4 oder 5 fehl: Bug-Ticket anlegen (Testplan 7.3), beheben,
+ab Schritt 3 wiederholen.
 
 ## 8. Änderungsprotokoll
 
@@ -673,4 +778,4 @@ Git-Tag markiert, damit jederzeit nachvollziehbar ist, was abgegeben wurde.
 | 11.11.2026 | Branch-Schutz für `main` als Ruleset `protect-main`: nur per Pull Request, eine fremde Freigabe, Pflicht-Prüfung `build`, offene Kommentare erledigt, nur Squash; Notausgang für Owner nur über Pull Requests; kein `CODEOWNERS` (Abschnitt 6, ADR 0008) | GitHub-Oberfläche, Branch `docs/AIP6-16-branch-schutz-main` |
 | 18.11.2026 | Testabdeckung mit JaCoCo: Bericht nach jedem Testlauf; Mindestwerte für `core` und `server` laut Testplan 5.1 vorbereitet, scharf ab Phase 3; Pipeline mit `--continue`, Test- und Abdeckungsberichte als Artefakt `testberichte`, `actions/upload-artifact@v7` (Abschnitte 4.8, 5.3, 5.7) | Branch `chore/AIP6-15-testberichte-testabdeckung` |
 | 27.11.2026 | Mindestwerte der Testabdeckung scharf geschaltet: `jacocoTestCoverageVerification` hängt an `check`, `build` scheitert bei Unterschreitung (Abschnitt 4.8) | Branch `chore/AIP6-67-mindestwerte-scharf-schalten` |
-
+| 10.12.2026 | Plattformtest unter Windows und macOS per Knopfdruck (Abschnitt 5.8, ADR 0009); Abgabe-Routine mit Tag-Schema, Projektversion und Checkliste (Abschnitt 7); Vorlage für Testprotokolle (`docs/testprotokolle/`) | Branch `chore/AIP6-17-abgabe-routine` |
