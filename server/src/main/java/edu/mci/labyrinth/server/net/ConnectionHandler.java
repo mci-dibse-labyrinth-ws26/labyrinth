@@ -17,6 +17,8 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.server.game.GameCommandRejectedException;
+import edu.mci.labyrinth.server.game.GameSession;
 import edu.mci.labyrinth.server.lobby.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +40,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * {@code CONNECT} lets the client join the {@link Lobby} (V-16, F-204);
  * it must arrive within 10 seconds after connecting, and a second
  * {@code CONNECT} on the same connection is rejected (A-47).
- * {@code DISCONNECT} and a closed connection free the seat (A-40).
+ * {@code DISCONNECT} and a closed connection free the seat in the lobby (A-40).
+ * During a game they are forwarded to the session instead.
  * After more than {@value #MAX_REJECTIONS} rejected messages the
  * connection is closed (Pflichtenheft 9.6).
  *
@@ -46,8 +49,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * the local server operator or automatic start (A-20, F-206).
  * Game-start requests are validated according to V-13, V-14 and V-15.
  *
- * <p>Connection events and game-start operations are synchronized
- * to ensure consistent lobby and game state.
+ * <p>Connection events and game-start operations are synchronized.
+ * Gameplay and timer events are processed on the game session worker (AE-3).
  *
  * <p>This class translates between protocol messages and the lobby
  * (AE-4). It does not depend on the WebSocket library;
@@ -80,6 +83,10 @@ public final class ConnectionHandler {
     private final Duration connectTimeout;
     private final String serverVersion;
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
+    // Separate delivery registry: the game worker never acquires the handler monitor.
+    private final Map<String, ClientConnection> gameRecipients = new ConcurrentHashMap<>();
+    private GameSession gameSession;
+    private boolean stopped;
     private GameSetup gameSetup;
     private GameStartSettings activeGameSettings;
     private static final Duration DEFAULT_LOBBY_COUNTDOWN = Duration.ofSeconds(60);
@@ -204,6 +211,10 @@ public final class ConnectionHandler {
      * @param connection the new connection
      */
     public synchronized void onConnect(ClientConnection connection) {
+        if (stopped) {
+            connection.close(ClientConnection.NORMAL_CLOSURE, "Server stopped");
+            return;
+        }
         ClientSession session = new ClientSession(connection, clock);
         sessions.put(connection.id(), session);
 
@@ -222,7 +233,7 @@ public final class ConnectionHandler {
      */
     public synchronized void onMessage(ClientConnection connection, String text) {
         ClientSession session = sessions.get(connection.id());
-        if (session == null) {
+        if (session == null || stopped) {
             return;
         }
 
@@ -230,7 +241,7 @@ public final class ConnectionHandler {
     }
 
     /**
-     * Forgets a closed connection and frees its seat in the lobby (A-40).
+     * Forgets a closed connection and informs the lobby or the active game (A-21, A-40).
      *
      * @param connection the closed connection
      */
@@ -239,12 +250,14 @@ public final class ConnectionHandler {
 
         if (session != null) {
             session.cancelConnectDeadline();
-            leaveLobby(session);
+            if (!stopped) {
+                disconnect(session, false);
+            }
         }
     }
 
     private synchronized void onConnectDeadline(ClientSession session) {
-        if (!session.isLoggedIn() && sessions.containsKey(session.connection().id())) {
+        if (!stopped && !session.isLoggedIn() && sessions.containsKey(session.connection().id())) {
             LOG.warn("Closing {}: no CONNECT within {} s",
                 session.connection().id(), connectTimeout.toSeconds());
 
@@ -273,7 +286,9 @@ public final class ConnectionHandler {
         if (command instanceof ConnectMessage connect) {
             handleConnect(session, connect);
         } else if (command instanceof DisconnectMessage) {
-            leaveLobby(session);
+            sessions.remove(session.connection().id());
+            session.cancelConnectDeadline();
+            disconnect(session, true);
             session.connection().close(ClientConnection.NORMAL_CLOSURE, "Disconnected");
         } else if (!session.isLoggedIn()) {
             reject(session, ErrorCode.PLAYER_NOT_CONNECTED, MessageValidator.typeOf(command),
@@ -281,9 +296,17 @@ public final class ConnectionHandler {
         } else if (command instanceof StartGameMessage startGame) {
             handleStartGame(session, startGame);
         } else {
-            // Remaining game commands follow in AIP6-35.
-            reject(session, ErrorCode.GENERAL_ERROR, MessageValidator.typeOf(command),
-                "Not supported yet");
+            if (gameSession == null) {
+                reject(session, ErrorCode.INVALID_TURN_PHASE, MessageValidator.typeOf(command),
+                    "No running game");
+                return;
+            }
+            try {
+                gameSession.handle(session.member().playerId(), command);
+            } catch (GameCommandRejectedException exception) {
+                reject(session, exception.errorCode(), MessageValidator.typeOf(command),
+                    exception.getMessage());
+            }
         }
     }
 
@@ -387,6 +410,10 @@ public final class ConnectionHandler {
             members.size(), seed);
 
         broadcastLobbyState();
+        sessions.values().stream().filter(ClientSession::isLoggedIn).forEach(session ->
+            gameRecipients.put(session.member().playerId(), session.connection()));
+        gameSession = new GameSession(setup, members, settings, clock, scheduler, this::deliverGameEvent);
+        gameSession.start();
     }
 
     /**
@@ -395,6 +422,9 @@ public final class ConnectionHandler {
      * @return true if the game was started successfully
      */
     public synchronized boolean startGameFromServer() {
+        if (stopped) {
+            return false;
+        }
         try {
             startGame(defaultGameSettings);
             return true;
@@ -475,6 +505,55 @@ public final class ConnectionHandler {
         }
     }
 
+    /** Stops the active game worker and cancels all handler deadlines. */
+    public synchronized void shutdown() {
+        if (stopped) {
+            return;
+        }
+        stopped = true;
+        cancelLobbyCountdown();
+        sessions.values().forEach(ClientSession::cancelConnectDeadline);
+        if (gameSession != null) {
+            gameSession.close();
+        }
+        gameRecipients.clear();
+    }
+
+    private void disconnect(ClientSession session, boolean voluntary) {
+        if (gameSession == null || !session.isLoggedIn()) {
+            leaveLobby(session);
+            return;
+        }
+        String playerId = session.member().playerId();
+        gameRecipients.remove(playerId);
+        session.logOut();
+        if (voluntary) {
+            gameSession.leave(playerId);
+        } else {
+            gameSession.connectionLost(playerId);
+        }
+    }
+
+    // Called on the session worker; never synchronize on this handler here.
+    private void deliverGameEvent(String recipient, Message message) {
+        if (recipient == null) {
+            gameRecipients.values().forEach(connection -> sendGameEvent(connection, message));
+        } else {
+            ClientConnection connection = gameRecipients.get(recipient);
+            if (connection != null) {
+                sendGameEvent(connection, message);
+            }
+        }
+    }
+
+    private void sendGameEvent(ClientConnection connection, Message message) {
+        try {
+            send(connection, message);
+        } catch (RuntimeException exception) {
+            LOG.warn("Could not deliver game event to {}", connection.id(), exception);
+        }
+    }
+
     private void leaveLobby(ClientSession session) {
         if (session.isLoggedIn()) {
             LobbyMember member = session.member();
@@ -524,7 +603,16 @@ public final class ConnectionHandler {
         if (session.countRejection() > MAX_REJECTIONS) {
             LOG.warn("Closing {} after more than {} rejected messages",
                 session.connection().id(), MAX_REJECTIONS);
-            leaveLobby(session);
+            sessions.remove(session.connection().id());
+            session.cancelConnectDeadline();
+            if (gameSession != null && session.isLoggedIn()) {
+                String playerId = session.member().playerId();
+                gameRecipients.remove(playerId);
+                session.logOut();
+                gameSession.protocolViolation(playerId);
+            } else {
+                leaveLobby(session);
+            }
             session.connection().close(ClientConnection.POLICY_VIOLATION,
                 "Too many rejected messages");
         }
