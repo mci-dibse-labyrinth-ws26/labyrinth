@@ -7,6 +7,7 @@ import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,11 @@ class AutoStartTest {
 
     private ConnectionHandler handler = new ConnectionHandler(
         lobby, new MessageCodec(), clock, scheduler, "1.2.3");
+
+    @AfterEach
+    void shutdown() {
+        handler.shutdown();
+    }
 
     @Test
     void doesNotStartWithOnePlayer() {
@@ -47,7 +53,7 @@ class AutoStartTest {
 
         advance(1);
         assertTrue(lobby.isGameRunning());
-        assertEquals(0, scheduler.pending());
+        assertEquals(1, scheduler.pending(), "only the turn deadline remains");
     }
 
     @Test
@@ -61,7 +67,7 @@ class AutoStartTest {
         login("d", "David");
 
         assertTrue(lobby.isGameRunning());
-        assertEquals(0, scheduler.pending());
+        assertEquals(1, scheduler.pending(), "only the turn deadline remains");
     }
 
     @Test
@@ -152,7 +158,7 @@ class AutoStartTest {
 
         assertTrue(handler.startGameFromServer());
         assertTrue(lobby.isGameRunning());
-        assertEquals(0, scheduler.pending());
+        assertEquals(1, scheduler.pending(), "only the turn deadline remains");
 
         advance(60);
 
@@ -290,7 +296,7 @@ class AutoStartTest {
         assertEquals(4,
             setup.treasureDecks().get(PlayerColor.GREEN).size());
 
-        assertEquals(0, scheduler.pending());
+        assertEquals(1, scheduler.pending(), "only the turn deadline remains");
     }
 
     @Test

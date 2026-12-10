@@ -125,8 +125,12 @@ public final class LabyrinthServer {
      * Stops the server, closes all connections and ends its scheduler.
      */
     public void stop() {
-        javalin.stop();
-        onStop.run();
+        handler.shutdown();
+        try {
+            javalin.stop();
+        } finally {
+            onStop.run();
+        }
     }
 
     /** Connects a Javalin WebSocket context to the {@link ClientConnection} interface. */

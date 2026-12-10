@@ -8,12 +8,21 @@ import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
+import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
+import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
+import edu.mci.labyrinth.protocol.model.TurnState;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.Lobby;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -29,6 +38,11 @@ class ConnectionHandlerTest {
     private final Lobby lobby = new Lobby(2);
     private final ConnectionHandler handler =
         new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler, "1.2.3");
+
+    @AfterEach
+    void shutdown() {
+        handler.shutdown();
+    }
 
     @Test
     @Tag("A-47")
@@ -182,12 +196,12 @@ class ConnectionHandlerTest {
     }
 
     @Test
-    void answersGameCommandAfterLoginAsNotSupportedYet() {
+    void rejectsGameCommandBeforeGameStart() {
         FakeConnection anna = login("a", "Anna");
 
         handler.onMessage(anna, "{\"type\":\"PASS_MOVE\",\"data\":{}}");
 
-        assertError(anna, ErrorCode.GENERAL_ERROR, "PASS_MOVE");
+        assertError(anna, ErrorCode.INVALID_TURN_PHASE, "PASS_MOVE");
     }
 
     @Test
@@ -446,10 +460,10 @@ class ConnectionHandlerTest {
         assertEquals(membersBefore, lobby.members());
 
         LobbyStateMessage annaState = assertInstanceOf(
-            LobbyStateMessage.class, anna.last());
+            LobbyStateMessage.class, anna.received().get(anna.received().size() - 4));
 
         LobbyStateMessage benState = assertInstanceOf(
-            LobbyStateMessage.class, ben.last());
+            LobbyStateMessage.class, ben.received().get(ben.received().size() - 4));
 
         assertFalse(annaState.data().canStart());
         assertEquals(annaState, benState);
@@ -512,6 +526,111 @@ class ConnectionHandlerTest {
             logger.setLevel(previousLevel);
             appender.stop();
         }
+    }
+
+    @Test
+    @Tag("F-210")
+    @Tag("F-211")
+    @Tag("NF-06")
+    void startsGameAndRoutesCommandsAndPrivateTargets() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+        assertTrue(handler.startGameFromServer());
+        for (FakeConnection connection : java.util.List.of(anna, ben)) {
+            var messages = connection.received();
+            assertInstanceOf(GameStartedMessage.class, messages.get(messages.size() - 3));
+            assertInstanceOf(GameStateUpdateMessage.class, messages.get(messages.size() - 2));
+            assertInstanceOf(NextTreasureMessage.class, connection.last());
+            assertEquals(1, messages.stream().filter(NextTreasureMessage.class::isInstance).count());
+        }
+        var before = lastState(anna);
+        assertEquals(before, lastState(ben));
+        var annaTarget = assertInstanceOf(NextTreasureMessage.class, anna.last()).data();
+        var benTarget = assertInstanceOf(NextTreasureMessage.class, ben.last()).data();
+        assertEquals(handler.gameSetup().treasureDecks().get(edu.mci.labyrinth.core.PlayerColor.RED)
+            .getFirst().id(), annaTarget.treasureId().intValue());
+        assertEquals(handler.gameSetup().treasureDecks().get(edu.mci.labyrinth.core.PlayerColor.BLUE)
+            .getFirst().id(), benTarget.treasureId().intValue());
+        FakeConnection active = before.data().currentTurnInfo().activePlayerId()
+            .equals(lobby.members().getFirst().playerId()) ? anna : ben;
+        FakeConnection inactive = active == anna ? ben : anna;
+        String push = "{\"type\":\"PUSH_TILE\",\"data\":{\"rowIndex\":1,\"columnIndex\":0,\"rotation\":0,\"direction\":\"RIGHT\"}}";
+        String pass = "{\"type\":\"PASS_MOVE\",\"data\":{}}";
+        int activeMessages = active.received().size();
+        handler.onMessage(inactive, push);
+        assertError(inactive, ErrorCode.NOT_YOUR_TURN, "PUSH_TILE");
+        assertEquals(activeMessages, active.received().size());
+        assertEquals(before, lastState(active));
+        handler.onMessage(active, pass);
+        assertError(active, ErrorCode.INVALID_TURN_PHASE, "PASS_MOVE");
+        assertEquals(before, lastState(active));
+        handler.onMessage(active, push);
+        assertEquals(TurnState.WAITING_FOR_BONUS_USE, lastState(active).data().currentTurnInfo().turnState());
+        handler.onMessage(active, pass);
+        assertEquals(TurnState.WAITING_FOR_MOVE, lastState(active).data().currentTurnInfo().turnState());
+        handler.onMessage(active, pass);
+        assertEquals(TurnState.WAITING_FOR_PUSH, lastState(active).data().currentTurnInfo().turnState());
+        assertNotEquals(before.data().currentTurnInfo().activePlayerId(),
+            lastState(active).data().currentTurnInfo().activePlayerId());
+        assertEquals(lastState(active), lastState(inactive));
+    }
+
+    @Test
+    @Tag("A-22")
+    void fiftyFirstRejectionDuringGameTriggersRemovalCountdown() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+        assertTrue(handler.startGameFromServer());
+        String annaId = lobby.members().getFirst().playerId();
+        for (int i = 0; i < ConnectionHandler.MAX_REJECTIONS; i++) {
+            clock.advance(Duration.ofMillis(100));
+            handler.onMessage(anna, "{\"type\":\"PASS_MOVE\",\"data\":{}}");
+        }
+        assertFalse(anna.isClosed());
+        assertInstanceOf(ErrorMessage.class, anna.last());
+        handler.onMessage(anna, "{\"type\":\"PASS_MOVE\",\"data\":{}}");
+        assertEquals(ClientConnection.POLICY_VIOLATION, anna.closeStatus());
+        assertEquals(annaId, assertInstanceOf(TimeoutWarningMessage.class, ben.last()).data().playerId());
+        handler.onClose(anna);
+        scheduler.advance(Duration.ofSeconds(2));
+        assertInstanceOf(TimeoutWarningMessage.class, ben.last());
+        scheduler.advance(Duration.ofSeconds(1));
+        var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
+            ben.received().get(ben.received().size() - 2));
+        assertEquals("PROTOCOL_VIOLATION", removal.data().reason());
+        assertEquals("TOO_FEW_PLAYERS", assertInstanceOf(GameOverMessage.class, ben.last()).data().reason());
+    }
+
+    @Test
+    @Tag("A-40")
+    void explicitDisconnectRemovesPlayerImmediately() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+        assertTrue(handler.startGameFromServer());
+        handler.onMessage(anna, "{\"type\":\"DISCONNECT\",\"data\":{}}");
+        assertEquals(ClientConnection.NORMAL_CLOSURE, anna.closeStatus());
+        var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
+            ben.received().get(ben.received().size() - 2));
+        assertEquals("LEFT", removal.data().reason());
+        assertInstanceOf(GameOverMessage.class, ben.last());
+    }
+
+    @Test
+    @Tag("A-21")
+    void transportLossIsReportedToGameSession() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+        assertTrue(handler.startGameFromServer());
+        handler.onClose(anna);
+        var update = assertInstanceOf(PlayerUpdatedMessage.class, ben.last());
+        assertEquals(Boolean.FALSE, update.data().isConnected());
+        handler.shutdown();
+        assertEquals(0, scheduler.pending());
+    }
+
+    private static GameStateUpdateMessage lastState(FakeConnection connection) {
+        return connection.received().stream().filter(GameStateUpdateMessage.class::isInstance)
+            .map(GameStateUpdateMessage.class::cast).reduce((first, second) -> second).orElseThrow();
     }
 
     private FakeConnection connect(String id) {
