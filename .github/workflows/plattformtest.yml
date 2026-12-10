@@ -1,0 +1,54 @@
+# Baut und testet das Projekt unter Windows und macOS (Linux läuft in build.yml).
+# Vor jeder Abgabe mit lauffähiger Software per Knopfdruck starten (Actions → Plattformtest → Run workflow).
+# Beschreibung und Begründung: docs/devops.md (Abschnitt 7), ADR 0009.
+name: Plattformtest
+
+on:
+  workflow_dispatch:
+  # Läuft zusätzlich, wenn diese Datei selbst geändert wird, damit Änderungen am Workflow geprüft sind.
+  pull_request:
+    paths:
+      - .github/workflows/plattformtest.yml
+
+permissions:
+  contents: read
+
+jobs:
+  plattform:
+    name: Plattformtest (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Code auschecken
+        uses: actions/checkout@v7
+
+      - name: Java 21 (Temurin) einrichten
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Bauen und testen
+        shell: bash
+        run: ./gradlew build --continue
+
+      - name: Test- und Abdeckungsberichte hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: testberichte-${{ matrix.os }}
+          path: |
+            */build/reports/tests/test/
+            */build/reports/jacoco/test/
+          retention-days: 14
+          if-no-files-found: warn
