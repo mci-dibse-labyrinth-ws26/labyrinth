@@ -76,6 +76,7 @@ class ConnectionHandlerTest {
 
     @Test
     @Tag("F-203")
+    @Tag("A-39")
     void sendsServerInfoRightAfterConnecting() {
         FakeConnection anna = connect("a");
 
@@ -143,6 +144,7 @@ class ConnectionHandlerTest {
 
     @Test
     @Tag("A-26")
+    @Tag("A-54")
     void rejectsInvalidUsernameAsInvalidCommand() {
         assertError(login("a", " Anna"), ErrorCode.INVALID_COMMAND, "CONNECT");
     }
