@@ -41,10 +41,13 @@ public final class LabyrinthServer {
 
     private final Javalin javalin;
     private final Runnable onStop;
+    private final ConnectionHandler handler;
 
-    private LabyrinthServer(Javalin javalin, Runnable onStop) {
+    private LabyrinthServer(Javalin javalin, Runnable onStop,
+                            ConnectionHandler handler) {
         this.javalin = javalin;
         this.onStop = onStop;
+        this.handler = handler;
     }
 
     /**
@@ -97,7 +100,7 @@ public final class LabyrinthServer {
             });
         });
         javalin.start(port);
-        return new LabyrinthServer(javalin, onStop);
+        return new LabyrinthServer(javalin, onStop, handler);
     }
 
     /**
@@ -110,11 +113,24 @@ public final class LabyrinthServer {
     }
 
     /**
+     * Starts a game on behalf of the local server operator (F-206, A-20).
+     *
+     * @return true if the game was started successfully
+     */
+    public boolean startGame() {
+        return handler.startGameFromServer();
+    }
+
+    /**
      * Stops the server, closes all connections and ends its scheduler.
      */
     public void stop() {
-        javalin.stop();
-        onStop.run();
+        handler.shutdown();
+        try {
+            javalin.stop();
+        } finally {
+            onStop.run();
+        }
     }
 
     /** Connects a Javalin WebSocket context to the {@link ClientConnection} interface. */

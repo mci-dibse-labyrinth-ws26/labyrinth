@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.javalin)
     runtimeOnly(libs.logback.classic)
+    testImplementation(libs.logback.classic)
 }
 
 // Projektversion aus gradle.properties als serverVersion in SERVER_INFO (A-46).

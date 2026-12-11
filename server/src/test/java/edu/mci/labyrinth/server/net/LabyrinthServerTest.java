@@ -20,6 +20,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
+import edu.mci.labyrinth.protocol.model.TurnState;
 
 /**
  * Tests the running server over a real WebSocket connection with a test client.
@@ -222,6 +227,73 @@ class LabyrinthServerTest {
         }
     }
 
+    @Test
+    @Tag("F-206")
+    @Tag("A-20")
+    void serverOperatorCanStartGame() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port());
+             TestClient ben = TestClient.connect(server.port())) {
+
+            login(anna, "Anna");
+            login(ben, "Ben");
+
+            assertTrue(server.startGame());
+            assertFalse(server.startGame());
+        }
+    }
+
+    @Test
+    @Tag("F-210")
+    @Tag("F-211")
+    void completeTurnOverWebSocket() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port());
+             TestClient ben = TestClient.connect(server.port())) {
+            var annaAck = assertInstanceOf(ConnectAckMessage.class, login(anna, "Anna"));
+            login(ben, "Ben");
+            assertInstanceOf(LobbyStateMessage.class, anna.receive());
+            assertTrue(server.startGame());
+            for (TestClient client : java.util.List.of(anna, ben)) {
+                assertInstanceOf(LobbyStateMessage.class, client.receive());
+                assertInstanceOf(GameStartedMessage.class, client.receive());
+            }
+            var initial = assertInstanceOf(GameStateUpdateMessage.class, anna.receive());
+            assertEquals(initial, ben.receive());
+            assertInstanceOf(NextTreasureMessage.class, anna.receive());
+            assertInstanceOf(NextTreasureMessage.class, ben.receive());
+            TestClient active = initial.data().currentTurnInfo().activePlayerId()
+                .equals(annaAck.data().playerId()) ? anna : ben;
+            active.send("""
+                {"type":"PUSH_TILE","data":{"rowIndex":1,"columnIndex":0,"rotation":0,"direction":"RIGHT"}}
+                """);
+            assertPhase(anna, ben, TurnState.WAITING_FOR_BONUS_USE);
+            active.send(PASS_MOVE);
+            assertPhase(anna, ben, TurnState.WAITING_FOR_MOVE);
+            active.send(PASS_MOVE);
+            var next = assertPhase(anna, ben, TurnState.WAITING_FOR_PUSH);
+            assertFalse(initial.data().currentTurnInfo().activePlayerId()
+                .equals(next.data().currentTurnInfo().activePlayerId()));
+        }
+    }
+
+    private static GameStateUpdateMessage assertPhase(TestClient anna, TestClient ben, TurnState phase)
+        throws Exception {
+        var state = assertInstanceOf(GameStateUpdateMessage.class, anna.receive());
+        assertEquals(state, ben.receive());
+        assertEquals(phase, state.data().currentTurnInfo().turnState());
+        return state;
+    }
+
+    @Test
+    @Tag("V-14")
+    void serverOperatorCannotStartWithOnePlayer() throws Exception {
+        try (TestClient anna = TestClient.connect(server.port())) {
+
+            login(anna, "Anna");
+
+            assertFalse(server.startGame());
+        }
+    }
+
     private static ConnectionHandler handler(TaskScheduler scheduler) {
         return new ConnectionHandler(new Lobby(4), new MessageCodec(), InstantSource.system(),
                 scheduler, "test");
@@ -230,6 +302,13 @@ class LabyrinthServerTest {
     private static Message login(TestClient client, String username) throws Exception {
         assertInstanceOf(ServerInfoMessage.class, client.receive());
         client.send("{\"type\":\"CONNECT\",\"data\":{\"username\":\"" + username + "\"}}");
-        return client.receive();
+
+        Message response = client.receive();
+
+        if (response instanceof ConnectAckMessage) {
+            assertInstanceOf(LobbyStateMessage.class, client.receive());
+        }
+
+        return response;
     }
 }

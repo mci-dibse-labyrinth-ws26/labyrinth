@@ -43,7 +43,7 @@ public final class RuleValidator {
                     "treasuresPerPlayer must be at least 1, was " + treasuresPerPlayer);
         }
 
-        int totalTreasures = playerCount * treasuresPerPlayer;
+        long totalTreasures = (long) playerCount * treasuresPerPlayer;
 
         if (totalTreasures > GameConfig.MAX_TREASURES) {
             throw new InvalidConfigException("playerCount * treasuresPerPlayer must not exceed "
@@ -56,6 +56,53 @@ public final class RuleValidator {
         if (totalTreasures > treasureTiles) {
             throw new InvalidConfigException("playerCount * treasuresPerPlayer must not exceed "
                     + "rows * cols - 3 = " + treasureTiles + ", was " + totalTreasures);
+        }
+    }
+
+    /**
+     * Validates the complete game-start configuration (V-15, A-36).
+     *
+     * @param rows number of board rows
+     * @param cols number of board columns
+     * @param playerCount actual number of participating players
+     * @param treasuresPerPlayer number of treasures per player
+     * @param maxPlayers maximum number of players
+     * @param gameDurationInSeconds game duration, 0 for unlimited
+     * @param bonusSpawnInterval rounds between bonus spawns, 0 to disable
+     * @throws InvalidConfigException if a value is outside the allowed limits
+     */
+    public static void validateConfig(
+        int rows,
+        int cols,
+        int playerCount,
+        int treasuresPerPlayer,
+        int maxPlayers,
+        int gameDurationInSeconds,
+        int bonusSpawnInterval) {
+
+        validateConfig(rows, cols, playerCount, treasuresPerPlayer);
+
+        if (maxPlayers < GameConfig.MIN_PLAYERS
+            || maxPlayers > GameConfig.MAX_PLAYERS) {
+            throw new InvalidConfigException(
+                "maxPlayers must be between 2 and 4");
+        }
+
+        if (playerCount > maxPlayers) {
+            throw new InvalidConfigException(
+                "Player count must not exceed maxPlayers");
+        }
+
+        if (gameDurationInSeconds != 0
+            && (gameDurationInSeconds < 300
+            || gameDurationInSeconds > 7200)) {
+            throw new InvalidConfigException(
+                "Game duration must be 0 or between 300 and 7200 seconds");
+        }
+
+        if (bonusSpawnInterval < 0 || bonusSpawnInterval > 10) {
+            throw new InvalidConfigException(
+                "Bonus spawn interval must be between 0 and 10");
         }
     }
 
