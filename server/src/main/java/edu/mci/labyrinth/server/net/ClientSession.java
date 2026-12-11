@@ -8,7 +8,7 @@ import java.time.InstantSource;
  * whether it has logged in and its pending {@code CONNECT} deadline.
  *
  * <p>Messages arrive on the WebSocket threads, the deadline on the scheduler thread; the
- * {@link ConnectionHandler} therefore synchronizes on the session while it changes it.
+ * {@link ConnectionHandler} therefore synchronizes access at handler level.
  */
 final class ClientSession {
 

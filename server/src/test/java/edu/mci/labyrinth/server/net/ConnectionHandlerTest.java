@@ -1,22 +1,26 @@
 package edu.mci.labyrinth.server.net;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
+import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.Lobby;
-import java.time.Duration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class ConnectionHandlerTest {
 
@@ -24,7 +28,7 @@ class ConnectionHandlerTest {
     private final ManualScheduler scheduler = new ManualScheduler();
     private final Lobby lobby = new Lobby(2);
     private final ConnectionHandler handler =
-            new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler, "1.2.3");
+        new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler, "1.2.3");
 
     @Test
     @Tag("A-47")
@@ -93,7 +97,7 @@ class ConnectionHandlerTest {
 
         handler.onMessage(anna, connectJson("Anna"));
 
-        ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class, anna.last());
+        ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class, anna.received().get(1));
         assertEquals("Anna", ack.data().username());
         assertEquals(PlayerColor.RED, ack.data().playerColor());
         assertTrue(ack.data().isAdmin());
@@ -108,7 +112,7 @@ class ConnectionHandlerTest {
         login("a", "Anna");
         FakeConnection ben = login("b", "Ben");
 
-        ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class, ben.last());
+        ConnectAckMessage ack = assertInstanceOf(ConnectAckMessage.class, ben.received().get(1));
         assertEquals(PlayerColor.BLUE, ack.data().playerColor());
         assertFalse(ack.data().isAdmin());
     }
@@ -201,7 +205,7 @@ class ConnectionHandlerTest {
 
         clock.advance(Duration.ofMillis(50));
         handler.onMessage(anna, connectJson("Anna"));
-        assertInstanceOf(ConnectAckMessage.class, anna.last());
+        assertInstanceOf(ConnectAckMessage.class, anna.received().get(anna.received().size() - 2));
     }
 
     @Test
@@ -250,7 +254,7 @@ class ConnectionHandlerTest {
         handler.onClose(anna);
 
         assertTrue(lobby.members().isEmpty());
-        assertInstanceOf(ConnectAckMessage.class, login("b", "Anna").last());
+        assertInstanceOf(ConnectAckMessage.class, login("b", "Anna").received().get(1));
     }
 
     @Test
@@ -268,17 +272,246 @@ class ConnectionHandlerTest {
     void rejectsMissingArguments() {
         MessageCodec codec = new MessageCodec();
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(null, codec, clock, scheduler, "1"));
+            () -> new ConnectionHandler(null, codec, clock, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, null, clock, scheduler, "1"));
+            () -> new ConnectionHandler(lobby, null, clock, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, null, scheduler, "1"));
+            () -> new ConnectionHandler(lobby, codec, null, scheduler, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, clock, null, "1"));
+            () -> new ConnectionHandler(lobby, codec, clock, null, "1"));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, clock, scheduler, null));
+            () -> new ConnectionHandler(lobby, codec, clock, scheduler, null));
         assertThrows(NullPointerException.class,
-                () -> new ConnectionHandler(lobby, codec, clock, scheduler, null, "1"));
+            () -> new ConnectionHandler(lobby, codec, clock, scheduler, null, "1"));
+    }
+
+    @Test
+    @Tag("F-205")
+    void sendsLobbyStateAfterConnectAck() {
+        FakeConnection anna = login("a", "Anna");
+
+        assertEquals(3, anna.received().size());
+
+        ConnectAckMessage ack = assertInstanceOf(
+            ConnectAckMessage.class, anna.received().get(1));
+
+        LobbyStateMessage state = assertInstanceOf(
+            LobbyStateMessage.class, anna.received().get(2));
+
+        assertEquals(1, state.data().players().size());
+        assertFalse(state.data().canStart());
+
+        LobbyPlayer player = state.data().players().get(0);
+
+        assertEquals(ack.data().playerId(), player.playerId());
+        assertEquals("Anna", player.username());
+        assertEquals(PlayerColor.RED, player.playerColor());
+        assertTrue(player.isAdmin());
+        assertTrue(player.isConnected());
+        assertFalse(player.isAiControlled());
+    }
+
+    @Test
+    @Tag("F-205")
+    void broadcastsLobbyStateToAllPlayers() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+
+        LobbyStateMessage annaState = assertInstanceOf(
+            LobbyStateMessage.class, anna.last());
+
+        LobbyStateMessage benState = assertInstanceOf(
+            LobbyStateMessage.class, ben.last());
+
+        assertEquals(annaState, benState);
+        assertEquals(2, annaState.data().players().size());
+        assertTrue(annaState.data().canStart());
+
+        LobbyPlayer first = annaState.data().players().get(0);
+        LobbyPlayer second = annaState.data().players().get(1);
+
+        assertEquals("Anna", first.username());
+        assertEquals("Ben", second.username());
+
+        assertEquals(PlayerColor.RED, first.playerColor());
+        assertEquals(PlayerColor.BLUE, second.playerColor());
+
+        assertTrue(first.isAdmin());
+        assertFalse(second.isAdmin());
+    }
+
+    @Test
+    @Tag("F-205")
+    @Tag("F-207")
+    @Tag("A-35")
+    void broadcastsAdminHandoverAfterConnectionLoss() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+
+        handler.onClose(anna);
+
+        LobbyStateMessage state = assertInstanceOf(
+            LobbyStateMessage.class, ben.last());
+
+        assertEquals(1, state.data().players().size());
+        assertFalse(state.data().canStart());
+
+        LobbyPlayer remaining = state.data().players().get(0);
+
+        assertEquals("Ben", remaining.username());
+        assertTrue(remaining.isAdmin());
+        assertEquals(PlayerColor.BLUE, remaining.playerColor());
+    }
+
+    @Test
+    @Tag("F-205")
+    void broadcastsLobbyStateAfterDisconnect() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+
+        int messagesBefore = ben.received().size();
+
+        handler.onMessage(ben,
+            "{\"type\":\"DISCONNECT\",\"data\":{}}");
+
+        LobbyStateMessage state = assertInstanceOf(
+            LobbyStateMessage.class, anna.last());
+
+        assertEquals(1, state.data().players().size());
+        assertEquals("Anna", state.data().players().get(0).username());
+        assertTrue(state.data().players().get(0).isAdmin());
+        assertFalse(state.data().canStart());
+
+        assertEquals(messagesBefore, ben.received().size());
+    }
+
+    @Test
+    @Tag("V-13")
+    void rejectsStartGameFromNonAdmin() {
+        login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+
+        var membersBefore = lobby.members();
+
+        handler.onMessage(ben, startGameJson(7, 7));
+
+        assertError(ben, ErrorCode.NOT_ADMIN, "START_GAME");
+        assertFalse(lobby.isGameRunning());
+        assertEquals(membersBefore, lobby.members());
+    }
+
+    @Test
+    @Tag("V-14")
+    void rejectsStartGameWithOnlyOnePlayer() {
+        FakeConnection anna = login("a", "Anna");
+
+        var membersBefore = lobby.members();
+
+        handler.onMessage(anna, startGameJson(7, 7));
+
+        assertError(anna, ErrorCode.NOT_ENOUGH_PLAYERS, "START_GAME");
+        assertFalse(lobby.isGameRunning());
+        assertEquals(membersBefore, lobby.members());
+    }
+
+    @Test
+    @Tag("V-15")
+    void rejectsStartGameWithInvalidConfiguration() {
+        FakeConnection anna = login("a", "Anna");
+        login("b", "Ben");
+
+        var membersBefore = lobby.members();
+
+        handler.onMessage(anna, startGameJson(8, 7));
+
+        assertError(anna, ErrorCode.INVALID_CONFIG, "START_GAME");
+        assertFalse(lobby.isGameRunning());
+        assertEquals(membersBefore, lobby.members());
+    }
+
+    @Test
+    @Tag("V-13")
+    @Tag("V-14")
+    @Tag("V-15")
+    @Tag("F-206")
+    void adminStartsGameWithValidConfiguration() {
+        FakeConnection anna = login("a", "Anna");
+        FakeConnection ben = login("b", "Ben");
+
+        var membersBefore = lobby.members();
+
+        handler.onMessage(anna, startGameJson(7, 7));
+
+        assertTrue(lobby.isGameRunning());
+        assertEquals(membersBefore, lobby.members());
+
+        LobbyStateMessage annaState = assertInstanceOf(
+            LobbyStateMessage.class, anna.last());
+
+        LobbyStateMessage benState = assertInstanceOf(
+            LobbyStateMessage.class, ben.last());
+
+        assertFalse(annaState.data().canStart());
+        assertEquals(annaState, benState);
+    }
+
+    @Test
+    void rejectsStartGameWhileGameIsRunning() {
+        FakeConnection anna = login("a", "Anna");
+        login("b", "Ben");
+
+        handler.onMessage(anna, startGameJson(7, 7));
+        assertTrue(lobby.isGameRunning());
+
+        handler.onMessage(anna, startGameJson(9, 9));
+
+        assertError(anna, ErrorCode.GAME_ALREADY_STARTED, "START_GAME");
+        assertTrue(lobby.isGameRunning());
+    }
+
+    @Test
+    @Tag("A-21")
+    void logsAndIgnoresDeviatingTurnTimeout() {
+        FakeConnection anna = login("a", "Anna");
+        login("b", "Ben");
+
+        Logger logger = (Logger) LoggerFactory.getLogger(
+            ConnectionHandler.class);
+
+        Level previousLevel = logger.getLevel();
+
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+
+        logger.addAppender(appender);
+        logger.setLevel(Level.WARN);
+
+        try {
+            handler.onMessage(anna, """
+                {
+                    "type": "START_GAME",
+                    "data": {
+                        "boardSize": {
+                            "rows": 7,
+                            "cols": 7
+                        },
+                        "turnTimeoutInSeconds": 120
+                    }
+                }
+                """);
+
+            assertTrue(lobby.isGameRunning());
+
+            assertTrue(appender.list.stream().anyMatch(event ->
+                event.getLevel() == Level.WARN
+                    && event.getFormattedMessage().equals(
+                    "Requested turn timeout of 120 s ignored; using 30 s")));
+
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
     }
 
     private FakeConnection connect(String id) {
@@ -295,6 +528,20 @@ class ConnectionHandlerTest {
 
     private static String connectJson(String username) {
         return "{\"type\":\"CONNECT\",\"data\":{\"username\":\"" + username + "\"}}";
+    }
+
+    private static String startGameJson(int rows, int cols) {
+        return """
+            {
+                "type": "START_GAME",
+                "data": {
+                    "boardSize": {
+                        "rows": %d,
+                        "cols": %d
+                    }
+                }
+            }
+            """.formatted(rows, cols);
     }
 
     private static void assertError(FakeConnection connection, ErrorCode code, String type) {

@@ -76,4 +76,57 @@ class RuleValidatorTest {
         assertThrows(IllegalArgumentException.class,
                 () -> RuleValidator.validateConfig(4, 7, 2, 6));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "2, 0, 0",
+        "3, 300, 1",
+        "4, 1800, 3",
+        "4, 7200, 10"
+    })
+    void acceptsExtendedConfigurationWithinLimits(
+        int maxPlayers, int duration, int bonusInterval) {
+
+        assertDoesNotThrow(() ->
+            RuleValidator.validateConfig(
+                7, 7, 2, 6, maxPlayers, duration, bonusInterval));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1", "5"})
+    void rejectsInvalidMaxPlayers(int maxPlayers) {
+        assertThrows(InvalidConfigException.class,
+            () -> RuleValidator.validateConfig(
+                7, 7, 2, 6, maxPlayers, 1800, 3));
+    }
+
+    @Test
+    void rejectsPlayerCountAboveConfiguredMaximum() {
+        assertThrows(InvalidConfigException.class,
+            () -> RuleValidator.validateConfig(
+                7, 7, 4, 6, 3, 1800, 3));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1", "1", "299", "7201"})
+    void rejectsInvalidGameDuration(int duration) {
+        assertThrows(InvalidConfigException.class,
+            () -> RuleValidator.validateConfig(
+                7, 7, 2, 6, 4, duration, 3));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1", "11"})
+    void rejectsInvalidBonusInterval(int bonusInterval) {
+        assertThrows(InvalidConfigException.class,
+            () -> RuleValidator.validateConfig(
+                7, 7, 2, 6, 4, 1800, bonusInterval));
+    }
+
+    @Test
+    void rejectsTreasureCountCausingIntegerOverflow() {
+        assertThrows(InvalidConfigException.class,
+            () -> RuleValidator.validateConfig(
+                7, 7, 2, Integer.MAX_VALUE));
+    }
 }
