@@ -42,6 +42,7 @@ class LabyrinthServerTest {
 
     @Test
     @Tag("F-203")
+    @Tag("A-39")
     void sendsServerInfoWithProjectVersion() throws Exception {
         try (TestClient client = TestClient.connect(server.port())) {
             ServerInfoMessage info = assertInstanceOf(ServerInfoMessage.class, client.receive());
@@ -202,7 +203,6 @@ class LabyrinthServerTest {
     }
 
     @Test
-    @Tag("F-220")
     void pingsKeepWaitingPlayerConnected() throws Exception {
         try (ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler()) {
             LabyrinthServer pinging = LabyrinthServer.start(0, handler(scheduler),
