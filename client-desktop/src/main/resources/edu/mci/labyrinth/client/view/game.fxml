@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.canvas.Canvas?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Game view: board with insertion arrows, own target, spare tile, times, players and
+     events (F-305). -->
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
+            styleClass="screen, game-screen">
+    <center>
+        <StackPane fx:id="boardContainer" styleClass="board-area" minWidth="0" minHeight="0"/>
+    </center>
+    <right>
+        <VBox styleClass="sidebar" prefWidth="300" minWidth="280">
+            <BorderPane.margin>
+                <Insets left="12"/>
+            </BorderPane.margin>
+            <HBox styleClass="card, compact" spacing="16">
+                <VBox spacing="6">
+                    <Label text="Dein Ziel" styleClass="section"/>
+                    <HBox spacing="8" styleClass="centered-row">
+                        <Label fx:id="targetBadge" styleClass="treasure-badge"/>
+                        <Label fx:id="targetName" styleClass="target-name"/>
+                    </HBox>
+                </VBox>
+                <VBox spacing="6">
+                    <Label text="Schiebegang" styleClass="section"/>
+                    <Canvas fx:id="spareCanvas" width="64" height="64"/>
+                </VBox>
+            </HBox>
+            <HBox styleClass="card, compact" spacing="24">
+                <VBox>
+                    <Label text="Zug" styleClass="hint"/>
+                    <Label fx:id="turnTimeLabel" styleClass="time"/>
+                </VBox>
+                <VBox>
+                    <Label text="Restspielzeit" styleClass="hint"/>
+                    <Label fx:id="gameTimeLabel" styleClass="time"/>
+                </VBox>
+            </HBox>
+            <VBox styleClass="card, compact">
+                <Label text="Spieler" styleClass="section"/>
+                <ListView fx:id="playerList" prefHeight="180" minHeight="180"/>
+            </VBox>
+            <VBox styleClass="card, compact" VBox.vgrow="ALWAYS">
+                <Label text="Ereignisse" styleClass="section"/>
+                <ListView fx:id="eventList" VBox.vgrow="ALWAYS" minHeight="60"/>
+            </VBox>
+            <Button text="Spiel verlassen" onAction="#leave" maxWidth="Infinity"/>
+        </VBox>
+    </right>
+</BorderPane>
