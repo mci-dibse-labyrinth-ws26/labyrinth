@@ -295,8 +295,9 @@ Zusätzlich, außerhalb des Katalogs:
 
 **Projektversion:** `version=0.1.0` in `gradle.properties` gilt für alle
 Module und folgt Semantic Versioning (Pflichtenheft 12.4). Sie steht in den
-Dateinamen der Pakete (`server-0.1.0.zip`) und wird später als
-`serverVersion` in `SERVER_INFO` gemeldet (A-46). Wann sie erhöht wird, steht
+Dateinamen der Pakete (`server-0.1.0.zip`) und wird als `serverVersion` in
+`SERVER_INFO` gemeldet (A-46; der Build schreibt sie in
+`server-version.properties`). Wann sie erhöht wird, steht
 in Abschnitt 7.3.
 
 ### 4.7 Java-Version und Toolchain
