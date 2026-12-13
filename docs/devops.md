@@ -356,7 +356,7 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
 | `core` | Zeilenabdeckung des Moduls | 80 % |
 | `core` | Zweigabdeckung der Klassen `RuleValidator*` (V-05 bis V-12, V-15) | 100 % |
 | `server` | Zeilenabdeckung des Moduls, ohne `ServerApp` und `ServerWindow` | 70 % |
-| `server` | Zweigabdeckung der Prüfklassen `MessageValidator*` (V-01), `LoginValidator*` (V-16), `MessageRateLimiter*` (V-17) | 100 % |
+| `server` | Zweigabdeckung der Prüfklassen `MessageValidator*` (V-01), `PlayerActiveValidator*` (V-02), `ActiveTurnValidator*` (V-03), `TurnPhaseValidator*` (V-04), `StartGameAdminValidator*` (V-13), `StartGamePlayerCountValidator*` (V-14), `LoginValidator*` (V-16), `MessageRateLimiter*` (V-17) | 100 % |
 | `protocol`, `client-desktop` | keine | – |
 
 - Gemessen wird nur vorhandener Code. Eine Regel für Klassen, die es noch nicht
@@ -364,10 +364,14 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
 - Startklasse und JavaFX-Fenster des Servers sind von Bericht und Prüfung
   ausgenommen (Testplan 5.2), über `classDirectories` für alle Tasks vom Typ
   `JacocoReportBase` in `server/build.gradle.kts`.
-- Prüfklassen im Server (AIP6-65): Eingetragen sind die Klassen aus AIP6-33
-  (V-01, V-16, V-17). Die Klassen für V-02 bis V-04, V-13 und V-14 kommen
-  dazu, sobald AIP6-34 und AIP6-35 gemergt sind. Wie in `core` steht am Ende
-  jedes Namens ein `*`, damit innere Klassen mitgeprüft werden.
+- Prüfklassen im Server (AIP6-65, AIP6-69): Eingetragen sind alle
+  Prüfklassen, die der Server selbst hat: V-01, V-16 und V-17 aus AIP6-33,
+  V-13 und V-14 aus AIP6-34, V-02 bis V-04 aus AIP6-35 (Pakete `server.net`,
+  `server.lobby`, `server.game`). Wie in `core` steht am Ende jedes Namens
+  ein `*`, damit innere Klassen mitgeprüft werden. Weil eine Regel für eine
+  nicht vorhandene Klasse nichts prüft, fällt ein Tippfehler im Namen nicht
+  auf: Kommt eine Prüfklasse dazu oder wird eine umbenannt, die Liste in
+  `server/build.gradle.kts` mit anpassen.
 - **Seit 27.11.2026 scharf (AIP6-67):** `jacocoTestCoverageVerification` hängt
   im Konventions-Plugin an `check`. Damit scheitert `build`, lokal wie in der
   Pipeline, sobald ein Modul einen Mindestwert unterschreitet, und zwar im
@@ -686,4 +690,5 @@ Git-Tag markiert, damit jederzeit nachvollziehbar ist, was abgegeben wurde.
 | 18.11.2026 | Testabdeckung mit JaCoCo: Bericht nach jedem Testlauf; Mindestwerte für `core` und `server` laut Testplan 5.1 vorbereitet, scharf ab Phase 3; Pipeline mit `--continue`, Test- und Abdeckungsberichte als Artefakt `testberichte`, `actions/upload-artifact@v7` (Abschnitte 4.8, 5.3, 5.7) | Branch `chore/AIP6-15-testberichte-testabdeckung` |
 | 27.11.2026 | Mindestwerte der Testabdeckung scharf geschaltet: `jacocoTestCoverageVerification` hängt an `check`, `build` scheitert bei Unterschreitung (Abschnitt 4.8) | Branch `chore/AIP6-67-mindestwerte-scharf-schalten` |
 | 07.12.2026 | JaCoCo-Regel für die Prüfklassen im Server: 100 % Zweigabdeckung für V-01, V-16, V-17; Jackson als `api` in `protocol` und „JSON nur über den Codec“ festgehalten (Abschnitte 4.4, 4.8) | Branch `chore/AIP6-65-jacoco-server` |
+| 13.12.2026 | JaCoCo-Regel für die übrigen Prüfklassen im Server: 100 % Zweigabdeckung auch für V-02 bis V-04, V-13, V-14; damit sind alle Prüfklassen im Server erfasst (Abschnitt 4.8) | Branch `chore/AIP6-69-jacoco-server-restliche-pruefklassen` |
 
