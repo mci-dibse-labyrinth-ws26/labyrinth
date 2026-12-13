@@ -20,12 +20,13 @@ import org.slf4j.LoggerFactory;
  * <p>After {@link #start()} a background thread runs {@link #sendHeartbeat()} right away and then
  * every {@value #HEARTBEAT_SECONDS} seconds:
  * <ul>
- *   <li>not registered yet: register ({@code POST}, F-101),</li>
+ *   <li>not registered yet: register ({@code POST}, F-101) and send the state right away,</li>
  *   <li>registered: send state and players ({@code PUT .../heartbeat}, F-102),</li>
  *   <li>heartbeat answered with {@code 404}: register again (F-102).</li>
  * </ul>
  * If the directory is not reachable, the game server keeps running and the problem is written
- * to the game log as a warning (F-105); the next heartbeat simply tries again. {@link #stop()}
+ * to the game log as a warning (F-105); the next heartbeat simply tries again. Once the
+ * directory answers again, an info entry says so. {@link #stop()}
  * unregisters the server ({@code DELETE}, F-103).
  */
 public final class DirectoryRegistration {
@@ -50,7 +51,10 @@ public final class DirectoryRegistration {
     /** Id from the directory; {@code null} while the server is not registered. */
     private String serverId;
 
-    /** Whether the last request reached the directory; avoids a warning every 10 seconds. */
+    /**
+     * Whether the last request reached the directory. Used to log a change only once: one
+     * warning when it fails, one info when it works again, nothing every 10 seconds.
+     */
     private boolean directoryReachable = true;
 
     /**
@@ -107,7 +111,7 @@ public final class DirectoryRegistration {
                     register();
                 }
             }
-            directoryReachable = true;
+            reportReachable();
         } catch (DirectoryException exception) {
             reportProblem(exception);
         } catch (RuntimeException exception) {
@@ -148,7 +152,11 @@ public final class DirectoryRegistration {
     }
 
     /**
-     * Registers the server and remembers its id (F-101).
+     * Registers the server, remembers its id (F-101) and sends the current state at once.
+     *
+     * <p>After the registration the directory lists the server as {@code UNKNOWN}. A client that
+     * filters the list with {@code ?status=LOBBY} would not see it until the next heartbeat, up
+     * to 10 seconds later. The extra heartbeat right after the registration avoids that gap.
      */
     private void register() throws DirectoryException {
         RegisterServerRequest request = new RegisterServerRequest(serverName, host, port,
@@ -157,6 +165,10 @@ public final class DirectoryRegistration {
         serverId = response.serverId();
         LOG.info("Registered in the directory as \"{}\" at {}:{} (id {})", serverName, host, port,
                 serverId);
+
+        // Replace UNKNOWN with the real state right away. If this heartbeat fails, the regular
+        // heartbeat in 10 seconds simply tries again.
+        client.heartbeat(serverId, currentState());
     }
 
     /**
@@ -171,6 +183,16 @@ public final class DirectoryRegistration {
         }
         int players = Math.min(lobby.members().size(), MAX_REPORTED_PLAYERS);
         return new HeartbeatServerRequest(status, players, lobby.maxPlayers());
+    }
+
+    /**
+     * Writes an info entry to the game log when the directory answers again after an outage.
+     */
+    private void reportReachable() {
+        if (!directoryReachable) {
+            LOG.info("Directory reachable again");
+        }
+        directoryReachable = true;
     }
 
     /**

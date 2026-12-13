@@ -52,6 +52,21 @@ class DirectoryRegistrationTest {
 
     @Test
     @Tag("F-102")
+    @DisplayName("TF-F102-5 sends the state right after registering, so it is never UNKNOWN for 10 s")
+    void sendsStateRightAfterRegistering() {
+        registration.sendHeartbeat();
+
+        List<FakeDirectoryServer.Request> requests = directory.requests();
+        assertEquals(2, requests.size());
+        assertEquals("POST", requests.get(0).method());
+        assertEquals("PUT", requests.get(1).method());
+        assertEquals("/api/servers/srv-1/heartbeat", requests.get(1).path());
+        assertEquals("{\"status\":\"LOBBY\",\"currentPlayers\":0,\"maxPlayers\":4}",
+                requests.get(1).body());
+    }
+
+    @Test
+    @Tag("F-102")
     @DisplayName("TF-F102-3 sends state and players of the lobby")
     void sendsLobbyState() throws LoginRejectedException {
         registration.sendHeartbeat();
@@ -63,10 +78,11 @@ class DirectoryRegistrationTest {
         registration.sendHeartbeat();
 
         List<FakeDirectoryServer.Request> requests = directory.requests();
+        // requests 0 and 1: registration and the heartbeat right after it
         assertEquals("{\"status\":\"LOBBY\",\"currentPlayers\":2,\"maxPlayers\":4}",
-                requests.get(1).body());
-        assertEquals("{\"status\":\"RUNNING\",\"currentPlayers\":2,\"maxPlayers\":4}",
                 requests.get(2).body());
+        assertEquals("{\"status\":\"RUNNING\",\"currentPlayers\":2,\"maxPlayers\":4}",
+                requests.get(3).body());
     }
 
     @Test
@@ -79,9 +95,11 @@ class DirectoryRegistrationTest {
         registration.sendHeartbeat();
 
         assertEquals("srv-2", registration.serverId());
+        // requests 0 and 1: first registration and the heartbeat right after it
         List<FakeDirectoryServer.Request> requests = directory.requests();
-        assertEquals("PUT", requests.get(1).method());
-        assertEquals("POST", requests.get(2).method());
+        assertEquals("PUT", requests.get(2).method());
+        assertEquals("POST", requests.get(3).method());
+        assertEquals("PUT", requests.get(4).method());
     }
 
     @Test
@@ -147,11 +165,11 @@ class DirectoryRegistrationTest {
         registration.start();
         registration.start();
 
-        // The first heartbeat runs at once; wait at most two seconds for it.
-        for (int attempt = 0; attempt < 40 && registration.serverId() == null; attempt++) {
+        // The first run registers and sends the state at once; wait at most two seconds for it.
+        for (int attempt = 0; attempt < 40 && directory.requests().size() < 2; attempt++) {
             Thread.sleep(50);
         }
         assertNotNull(registration.serverId());
-        assertEquals(1, directory.requests().size());
+        assertEquals(2, directory.requests().size());
     }
 }
