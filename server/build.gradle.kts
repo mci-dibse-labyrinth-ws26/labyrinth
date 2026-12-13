@@ -59,14 +59,18 @@ tasks.jacocoTestCoverageVerification {
                 minimum = "0.70".toBigDecimal()
             }
         }
-        // Prüfklassen im Server: 100 % Zweigabdeckung (Testplan 5.1, 5.3; AIP6-65).
-        // V-01, V-16, V-17 aus AIP6-33; V-02 bis V-04, V-13, V-14 folgen mit AIP6-34/35.
+        // Prüfklassen im Server: 100 % Zweigabdeckung (Testplan 5.1, 5.3; AIP6-65, AIP6-69).
         rule {
             element = "CLASS"
             includes = listOf(
-                "edu.mci.labyrinth.server.net.MessageValidator*",
-                "edu.mci.labyrinth.server.lobby.LoginValidator*",
-                "edu.mci.labyrinth.server.net.MessageRateLimiter*",
+                "edu.mci.labyrinth.server.net.MessageValidator*",         // V-01
+                "edu.mci.labyrinth.server.game.PlayerActiveValidator*",   // V-02
+                "edu.mci.labyrinth.server.game.ActiveTurnValidator*",     // V-03
+                "edu.mci.labyrinth.server.game.TurnPhaseValidator*",      // V-04
+                "edu.mci.labyrinth.server.lobby.StartGameAdminValidator*",       // V-13
+                "edu.mci.labyrinth.server.lobby.StartGamePlayerCountValidator*", // V-14
+                "edu.mci.labyrinth.server.lobby.LoginValidator*",         // V-16
+                "edu.mci.labyrinth.server.net.MessageRateLimiter*",       // V-17
             )
             limit {
                 counter = "BRANCH"
