@@ -2,8 +2,10 @@ package edu.mci.labyrinth.server;
 
 import edu.mci.labyrinth.core.GameConfig;
 import edu.mci.labyrinth.server.config.ServerSettings;
+import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import edu.mci.labyrinth.server.net.LabyrinthServer;
+import java.time.Duration;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +34,7 @@ public final class GameServer {
     /**
      * Starts the server with the given settings and logs them (F-232).
      *
-     * @param settings validated settings; the port and the number of seats are used right away
+     * @param settings validated settings, passed on to the network part
      * @param serverVersion version reported in {@code SERVER_INFO}
      * @return the running server
      */
@@ -41,8 +43,11 @@ public final class GameServer {
     }
 
     /**
-     * Starts the server: creates the lobby, starts the network part on the given port
-     * and logs the configuration.
+     * Starts the server: creates the lobby, starts the network part on the given port with the
+     * settings from the server window and logs the configuration.
+     *
+     * <p>The network part gets the autostart switch, the lobby countdown and the default values
+     * for a game (A-20, A-36). A game started without own values uses these defaults.
      *
      * <p>Same as {@link #start(ServerSettings, String)}, but with an explicit port.
      * Tests pass {@code 0}, so the operating system picks any free port.
@@ -55,19 +60,41 @@ public final class GameServer {
     static GameServer start(ServerSettings settings, int port, String serverVersion) {
         Objects.requireNonNull(settings, "Settings must not be null");
         Lobby lobby = new Lobby(settings.maxPlayers());
-        LabyrinthServer network = LabyrinthServer.start(port, lobby, serverVersion);
+        Duration lobbyCountdown = Duration.ofSeconds(settings.lobbyCountdownSeconds());
+        GameStartSettings defaultGameSettings = toGameStartSettings(settings);
+        LabyrinthServer network = LabyrinthServer.start(port, lobby, serverVersion,
+                settings.autostart(), lobbyCountdown, defaultGameSettings);
         LOG.info("Server \"{}\" {} started on port {}", settings.serverName(), serverVersion,
                 network.port());
         LOG.info("Configuration: board {}x{}, {} seats, {} treasures per player, game time {} s,"
                         + " turn time {} s, bonus every {} rounds (at most {}), autostart {},"
-                        + " lobby countdown {} s, seed {}, directory {}",
+                        + " lobby countdown {} s, directory {}",
                 settings.rows(), settings.cols(), settings.maxPlayers(),
                 settings.treasuresPerPlayer(), settings.gameDurationSeconds(),
                 ServerSettings.TURN_TIMEOUT_SECONDS, settings.bonusSpawnInterval(),
                 settings.maxBonuses(), settings.autostart(), settings.lobbyCountdownSeconds(),
-                settings.hasFixedSeed() ? settings.seed() : "random per game",
                 settings.directoryUrl());
         return new GameServer(settings, lobby, network);
+    }
+
+    /**
+     * Converts the settings of the server window into the default values for a game (A-36).
+     *
+     * <p>Only the values of a single game are taken over. The server name, port, directory,
+     * autostart and countdown belong to the server; the number of bonuses on the board is not
+     * used by the game yet.
+     *
+     * @param settings the validated server settings
+     * @return the default values for a game started without own values
+     */
+    static GameStartSettings toGameStartSettings(ServerSettings settings) {
+        return new GameStartSettings(
+                settings.rows(),
+                settings.cols(),
+                settings.maxPlayers(),
+                settings.treasuresPerPlayer(),
+                settings.gameDurationSeconds(),
+                settings.bonusSpawnInterval());
     }
 
     /**
@@ -119,25 +146,21 @@ public final class GameServer {
     }
 
     /**
-     * Starts a game on behalf of the game master (F-206).
+     * Starts a game on behalf of the game master (F-206, A-20).
      *
-     * <p>The lobby is closed for new players. Setting up the board and informing the clients
-     * with {@code GAME_STARTED} follows with the game session.
+     * <p>The network part checks the configuration (V-15), sets up the board, closes the lobby
+     * and sends {@code GAME_STARTED} to all players. If the start is rejected, for example with
+     * fewer than two players or a running game, it writes the reason as a warning into the game
+     * log and nothing changes.
      *
-     * @throws IllegalStateException if fewer than two players are in the lobby or a game is
-     *     already running
+     * @return {@code true} if the game was started, {@code false} if the start was rejected
      */
-    public void startGame() {
-        synchronized (lobby) {
-            if (!canStart()) {
-                throw new IllegalStateException("A game needs at least " + GameConfig.MIN_PLAYERS
-                        + " players and no running game");
-            }
-            lobby.setGameRunning(true);
+    public boolean startGame() {
+        boolean started = network.startGame();
+        if (started) {
+            LOG.info("Game started by the game master with {} players", lobby.members().size());
         }
-        LOG.info("Game started by the game master with {} players: board {}x{}, {} treasures"
-                        + " per player", lobby.members().size(), settings.rows(),
-                settings.cols(), settings.treasuresPerPlayer());
+        return started;
     }
 
     /**

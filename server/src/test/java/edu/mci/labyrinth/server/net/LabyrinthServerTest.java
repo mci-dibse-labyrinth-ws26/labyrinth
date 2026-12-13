@@ -13,6 +13,7 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.server.ServerVersion;
+import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import java.time.Duration;
 import java.time.InstantSource;
@@ -291,6 +292,82 @@ class LabyrinthServerTest {
             login(anna, "Anna");
 
             assertFalse(server.startGame());
+        }
+    }
+
+    @Test
+    @Tag("F-201")
+    @Tag("A-36")
+    void serverOperatorStartUsesDefaultSettingsFromServerWindow() throws Exception {
+        GameStartSettings nineByNine = new GameStartSettings(9, 9, 4, 6, 1800, 3);
+        LabyrinthServer configured = LabyrinthServer.start(0, new Lobby(4),
+                ServerVersion.current(), false, Duration.ofSeconds(60), nineByNine);
+        try (TestClient anna = TestClient.connect(configured.port());
+             TestClient ben = TestClient.connect(configured.port())) {
+            login(anna, "Anna");
+            login(ben, "Ben");
+            // Anna also gets the lobby state that announces Ben.
+            assertInstanceOf(LobbyStateMessage.class, anna.receive());
+
+            assertTrue(configured.startGame());
+
+            assertInstanceOf(LobbyStateMessage.class, anna.receive());
+            GameStartedMessage started = assertInstanceOf(GameStartedMessage.class,
+                    anna.receive());
+            assertEquals(9, started.data().rows());
+            assertEquals(9, started.data().cols());
+        } finally {
+            configured.stop();
+        }
+    }
+
+    @Test
+    @Tag("F-201")
+    @Tag("A-20")
+    void autostartSwitchedOffDoesNotStartFullLobby() throws Exception {
+        Lobby lobby = new Lobby(4);
+        LabyrinthServer configured = LabyrinthServer.start(0, lobby, ServerVersion.current(),
+                false, Duration.ofSeconds(60), GameStartSettings.defaults(4));
+        try (TestClient anna = TestClient.connect(configured.port());
+             TestClient ben = TestClient.connect(configured.port());
+             TestClient carla = TestClient.connect(configured.port());
+             TestClient david = TestClient.connect(configured.port())) {
+            login(anna, "Anna");
+            login(ben, "Ben");
+            login(carla, "Carla");
+            login(david, "David");
+
+            // With autostart a full lobby would start right away (A-20). Switched off, the game
+            // only starts when the server operator asks for it.
+            assertFalse(lobby.isGameRunning());
+            assertTrue(configured.startGame());
+        } finally {
+            configured.stop();
+        }
+    }
+
+    @Test
+    @Tag("F-201")
+    @Tag("A-20")
+    void autostartSwitchedOnStartsFullLobby() throws Exception {
+        Lobby lobby = new Lobby(4);
+        LabyrinthServer configured = LabyrinthServer.start(0, lobby, ServerVersion.current(),
+                true, Duration.ofSeconds(60), GameStartSettings.defaults(4));
+        try (TestClient anna = TestClient.connect(configured.port());
+             TestClient ben = TestClient.connect(configured.port());
+             TestClient carla = TestClient.connect(configured.port());
+             TestClient david = TestClient.connect(configured.port())) {
+            login(anna, "Anna");
+            login(ben, "Ben");
+            login(carla, "Carla");
+            login(david, "David");
+
+            // The fourth player filled the lobby, so the game is already running and a second
+            // start is rejected. startGame() waits until the handler has finished the login.
+            assertFalse(configured.startGame());
+            assertTrue(lobby.isGameRunning());
+        } finally {
+            configured.stop();
         }
     }
 

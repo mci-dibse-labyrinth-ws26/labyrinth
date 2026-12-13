@@ -19,8 +19,19 @@ class LobbyViewModelTest {
     private static final LobbyMember ANNA = new LobbyMember("p-1", "Anna", PlayerColor.RED, "t1");
     private static final LobbyMember BEN = new LobbyMember("p-2", "Ben", PlayerColor.BLUE, "t2");
 
+    /** Counts how often the view model asked the server to start a game. */
     private final AtomicInteger starts = new AtomicInteger();
-    private final LobbyViewModel viewModel = new LobbyViewModel(starts::incrementAndGet);
+
+    /** Answer of the fake server: {@code true} accepts the start, {@code false} rejects it. */
+    private boolean serverAcceptsStart = true;
+
+    private final LobbyViewModel viewModel = new LobbyViewModel(this::startOnServer);
+
+    /** Stands in for {@code GameServer.startGame()}. */
+    private boolean startOnServer() {
+        starts.incrementAndGet();
+        return serverAcceptsStart;
+    }
 
     @Test
     @Tag("F-205")
@@ -53,6 +64,17 @@ class LobbyViewModelTest {
         assertEquals("2 Spieler bereit", viewModel.statusProperty().get());
         assertTrue(viewModel.startGame());
         assertEquals(1, starts.get());
+    }
+
+    @Test
+    @Tag("F-206")
+    void showsMessageWhenServerRejectsStart() {
+        viewModel.update(List.of(ANNA, BEN), false);
+        serverAcceptsStart = false;
+
+        assertFalse(viewModel.startGame());
+        assertEquals(1, starts.get());
+        assertEquals(LobbyViewModel.START_REJECTED_TEXT, viewModel.statusProperty().get());
     }
 
     @Test

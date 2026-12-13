@@ -19,7 +19,6 @@ import java.util.Objects;
  * @param maxBonuses bonuses on the board at the same time, 1 to 5
  * @param autostart whether the game starts by itself (A-20)
  * @param lobbyCountdownSeconds countdown before an automatic start, 10 to 300 seconds (A-20)
- * @param seed start value of all random decisions of a game, so a game can be repeated
  */
 public record ServerSettings(
         String serverName,
@@ -33,10 +32,9 @@ public record ServerSettings(
         int bonusSpawnInterval,
         int maxBonuses,
         boolean autostart,
-        int lobbyCountdownSeconds,
-        Long seed) {
+        int lobbyCountdownSeconds) {
 
-    /** Fixed turn time limit in seconds; not configurable */
+    /** Fixed turn time limit in seconds; not configurable (A-21). */
     public static final int TURN_TIMEOUT_SECONDS = 30;
 
     /**
@@ -50,13 +48,13 @@ public record ServerSettings(
      */
     public static final String INVENTORY_SIZE = "unbegrenzt";
 
-    /** Default values */
+    /** Default values of all settings (Pflichtenheft 6.6). */
     public static final ServerSettings DEFAULTS = new ServerSettings(
             "Labyrinth Gruppe 6", 9000, "http://localhost:8080",
-            7, 7, 4, 6, 1800, 3, 3, true, 60, null);
+            7, 7, 4, 6, 1800, 3, 3, true, 60);
 
     /**
-     * Checks that the text values are present. The seed may be {@code null}.
+     * Checks that the text values are present.
      *
      * @throws NullPointerException if the server name or directory address is null
      */
@@ -66,19 +64,10 @@ public record ServerSettings(
     }
 
     /**
-     * Returns whether every game uses the same configured seed.
-     *
-     * @return {@code true} if {@link #seed()} is set
-     */
-    public boolean hasFixedSeed() {
-        return seed != null;
-    }
-
-    /**
      * Returns the settings as text values, keyed by {@link SettingKey#key()}.
      *
      * <p>This is the form used in {@code server.properties} and in the settings form;
-     * {@link SettingsValidator#validate(Map)} reads it back. A random seed is an empty text.
+     * {@link SettingsValidator#validate(Map)} reads it back.
      *
      * @return the values in the order of {@link SettingKey}
      */
@@ -96,7 +85,6 @@ public record ServerSettings(
         values.put(SettingKey.MAX_BONUSES, Integer.toString(maxBonuses));
         values.put(SettingKey.AUTOSTART, Boolean.toString(autostart));
         values.put(SettingKey.LOBBY_COUNTDOWN_SECONDS, Integer.toString(lobbyCountdownSeconds));
-        values.put(SettingKey.SEED, seed == null ? "" : Long.toString(seed));
         return values;
     }
 }

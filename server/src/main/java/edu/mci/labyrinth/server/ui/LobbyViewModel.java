@@ -6,6 +6,7 @@ import edu.mci.labyrinth.server.lobby.LobbyMember;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
@@ -25,14 +26,23 @@ public final class LobbyViewModel {
     private final ObservableList<LobbyRow> players = FXCollections.observableArrayList();
     private final ReadOnlyBooleanWrapper canStart = new ReadOnlyBooleanWrapper(false);
     private final ReadOnlyStringWrapper status = new ReadOnlyStringWrapper("");
-    private final Runnable startAction;
+    /** Shown in the status line when the server rejects the start of a game. */
+    static final String START_REJECTED_TEXT =
+            "Spielstart abgelehnt, den Grund zeigt das Protokoll";
+
+    /**
+     * Starts the game and tells whether it worked. A {@link BooleanSupplier} is a function
+     * without parameters that returns a {@code boolean}, comparable to {@code Func<bool>} in C#.
+     */
+    private final BooleanSupplier startAction;
 
     /**
      * Creates the view model.
      *
-     * @param startAction starts the game, for example {@link GameServer#startGame()}
+     * @param startAction starts the game and returns {@code true} on success, for example
+     *     {@link GameServer#startGame()}
      */
-    public LobbyViewModel(Runnable startAction) {
+    public LobbyViewModel(BooleanSupplier startAction) {
         this.startAction = Objects.requireNonNull(startAction, "Start action must not be null");
         update(List.of(), false);
     }
@@ -85,14 +95,20 @@ public final class LobbyViewModel {
     /**
      * Starts the game if the start condition holds (F-206).
      *
+     * <p>The server checks the start again. If it rejects the start, the status line shows a
+     * message; the reason is written as a warning into the game log.
+     *
      * @return {@code true} if the game was started
      */
     public boolean startGame() {
         if (!canStart.get()) {
             return false;
         }
-        startAction.run();
-        return true;
+        boolean started = startAction.getAsBoolean();
+        if (!started) {
+            status.set(START_REJECTED_TEXT);
+        }
+        return started;
     }
 
     private static String statusText(int playerCount, boolean gameRunning) {

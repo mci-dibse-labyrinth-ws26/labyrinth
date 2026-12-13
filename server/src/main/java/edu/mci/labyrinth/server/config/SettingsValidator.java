@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Checks the settings entered in the server window against the limits and
- * gives a reason for every rejected value (F-201, F-202).
+ * Checks the settings entered in the server window against their limits and gives a reason for
+ * every rejected value (F-201, F-202).
  *
  * <p>The validator works on text values, exactly as they come from the settings form or from
  * {@code server.properties}, so the same check serves both. It needs no JavaFX and is tested
@@ -29,15 +29,6 @@ public final class SettingsValidator {
 
     /** Highest port number. */
     public static final int MAX_PORT = 65535;
-
-    /** Shortest limited playing time in seconds; 0 means unlimited. */
-    public static final int MIN_GAME_DURATION = 300;
-
-    /** Longest playing time in seconds. */
-    public static final int MAX_GAME_DURATION = 7200;
-
-    /** Largest number of rounds between two bonuses. */
-    public static final int MAX_BONUS_INTERVAL = 10;
 
     /** Smallest number of bonuses on the board at the same time. */
     public static final int MIN_BONUSES = 1;
@@ -91,25 +82,27 @@ public final class SettingsValidator {
 
         Integer duration = checker.integer(SettingKey.GAME_DURATION_SECONDS);
         if (duration != null && duration != 0
-                && (duration < MIN_GAME_DURATION || duration > MAX_GAME_DURATION)) {
+                && (duration < GameConfig.MIN_GAME_DURATION
+                        || duration > GameConfig.MAX_GAME_DURATION)) {
+            // 0 means unlimited; every other value must lie within the limits of GameConfig.
             checker.reject(SettingKey.GAME_DURATION_SECONDS, "muss 0 (unbegrenzt) oder zwischen "
-                    + MIN_GAME_DURATION + " und " + MAX_GAME_DURATION + " liegen");
+                    + GameConfig.MIN_GAME_DURATION + " und " + GameConfig.MAX_GAME_DURATION
+                    + " liegen");
         }
 
         Integer bonusInterval = checker.intInRange(SettingKey.BONUS_SPAWN_INTERVAL,
-                0, MAX_BONUS_INTERVAL);
+                0, GameConfig.MAX_BONUS_SPAWN_INTERVAL);
         Integer maxBonuses = checker.intInRange(SettingKey.MAX_BONUSES, MIN_BONUSES, MAX_BONUSES);
         Boolean autostart = checker.bool(SettingKey.AUTOSTART);
         Integer countdown = checker.intInRange(SettingKey.LOBBY_COUNTDOWN_SECONDS,
                 MIN_COUNTDOWN, MAX_COUNTDOWN);
-        Long seed = checker.optionalLong(SettingKey.SEED);
 
         if (!checker.errors.isEmpty()) {
             return new ValidationResult(Optional.empty(), checker.errors);
         }
         return new ValidationResult(Optional.of(new ServerSettings(name, port, directoryUrl,
                 rows, cols, maxPlayers, treasures, duration, bonusInterval, maxBonuses,
-                autostart, countdown, seed)), List.of());
+                autostart, countdown)), List.of());
     }
 
     private static void checkTreasureTotal(Checker checker, int treasures, int maxPlayers,
@@ -189,21 +182,6 @@ public final class SettingsValidator {
                 return null;
             }
             return value;
-        }
-
-        /** Reads a whole number that may be left empty; empty gives {@code null}. */
-        Long optionalLong(SettingKey key) {
-            String text = text(key).strip();
-            if (text.isEmpty()) {
-                return null;
-            }
-            try {
-                return Long.parseLong(text);
-            } catch (NumberFormatException exception) {
-                reject(key, "muss eine ganze Zahl sein oder leer bleiben (zufällig), war \""
-                        + text + "\"");
-                return null;
-            }
         }
 
         Boolean bool(SettingKey key) {

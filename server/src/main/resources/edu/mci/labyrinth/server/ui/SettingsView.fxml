@@ -56,8 +56,6 @@
     <CheckBox fx:id="autostart" GridPane.rowIndex="12" GridPane.columnIndex="1"/>
     <Label text="Lobby-Countdown (s)" GridPane.rowIndex="13"/>
     <TextField fx:id="lobbyCountdown" GridPane.rowIndex="13" GridPane.columnIndex="1"/>
-    <Label text="Seed" GridPane.rowIndex="14"/>
-    <TextField fx:id="seed" GridPane.rowIndex="14" GridPane.columnIndex="1"/>
   </GridPane>
 
   <ListView fx:id="errors" prefHeight="110" styleClass="errors"/>

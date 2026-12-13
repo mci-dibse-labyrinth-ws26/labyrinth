@@ -13,7 +13,6 @@ import edu.mci.labyrinth.server.ui.SettingsViewModel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.function.Consumer;
-import edu.mci.labyrinth.server.net.LabyrinthServer;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -23,11 +22,7 @@ import javafx.scene.control.Alert;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import javafx.scene.control.Label;
-import javafx.scene.layout.VBox;
-import javafx.stage.Stage;
-import javafx.geometry.Pos;
-import javafx.scene.control.Button;
+
 
 /**
  * Main window of the game server (M-01).
@@ -46,7 +41,6 @@ public final class ServerWindow extends Application {
     private Stage stage;
     private GameServer server;
     private Consumer<GameLogEntry> logListener;
-    private LabyrinthServer server;
 
     /**
      * Creates the server window. Called by the JavaFX launcher.

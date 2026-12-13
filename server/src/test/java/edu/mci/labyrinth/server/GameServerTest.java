@@ -2,10 +2,10 @@ package edu.mci.labyrinth.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.mci.labyrinth.server.config.ServerSettings;
+import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.LoginRejectedException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class GameServerTest {
 
     private static final ServerSettings TWO_SEATS = new ServerSettings("Test", 9000,
-            "http://localhost:8080", 7, 7, 2, 6, 1800, 3, 3, false, 60, 42L);
+            "http://localhost:8080", 7, 7, 2, 6, 1800, 3, 3, false, 60);
 
     private GameServer server;
 
@@ -46,7 +46,7 @@ class GameServerTest {
         server.lobby().join("Ben");
         assertTrue(server.canStart());
 
-        server.startGame();
+        assertTrue(server.startGame());
 
         assertTrue(server.lobby().isGameRunning());
         assertFalse(server.canStart());
@@ -57,8 +57,30 @@ class GameServerTest {
     void rejectsStartWithOnePlayer() throws LoginRejectedException {
         server.lobby().join("Anna");
 
-        assertThrows(IllegalStateException.class, server::startGame);
+        assertFalse(server.startGame());
         assertFalse(server.lobby().isGameRunning());
+    }
+
+    @Test
+    @Tag("F-206")
+    void rejectsSecondStart() throws LoginRejectedException {
+        server.lobby().join("Anna");
+        server.lobby().join("Ben");
+
+        assertTrue(server.startGame());
+        assertFalse(server.startGame());
+    }
+
+    @Test
+    @Tag("F-201")
+    @Tag("A-36")
+    void passesGameValuesFromServerWindow() {
+        ServerSettings settings = new ServerSettings("Test", 9000, "http://localhost:8080",
+                9, 11, 3, 5, 600, 4, 2, false, 30);
+
+        GameStartSettings gameSettings = GameServer.toGameStartSettings(settings);
+
+        assertEquals(new GameStartSettings(9, 11, 3, 5, 600, 4), gameSettings);
     }
 
     @Test

@@ -27,14 +27,7 @@ class ServerSettingsTest {
         assertEquals(3, defaults.maxBonuses());
         assertTrue(defaults.autostart());
         assertEquals(60, defaults.lobbyCountdownSeconds());
-        assertFalse(defaults.hasFixedSeed());
         assertEquals("unbegrenzt", ServerSettings.INVENTORY_SIZE);
-    }
-
-    @Test
-    @Tag("NF-11")
-    void writesRandomSeedAsEmptyText() {
-        assertEquals("", ServerSettings.DEFAULTS.toValues().get(SettingKey.SEED));
     }
 
     @Test
@@ -53,6 +46,6 @@ class ServerSettingsTest {
     @Test
     void rejectsMissingName() {
         assertThrows(NullPointerException.class, () -> new ServerSettings(null, 9000,
-                "http://localhost:8080", 7, 7, 4, 6, 1800, 3, 3, true, 60, null));
+                "http://localhost:8080", 7, 7, 4, 6, 1800, 3, 3, true, 60));
     }
 }

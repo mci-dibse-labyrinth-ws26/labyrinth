@@ -21,7 +21,7 @@ class SettingsStoreTest {
     private Path folder;
 
     private static final ServerSettings CUSTOM = new ServerSettings("Testserver", 9100,
-            "https://directory.example.org", 9, 5, 3, 5, 0, 0, 1, false, 120, -7L);
+            "https://directory.example.org", 9, 5, 3, 5, 0, 0, 1, false, 120);
 
     @Test
     void usesDefaultsWithoutFile() {
@@ -52,7 +52,7 @@ class SettingsStoreTest {
     @Test
     void keepsUmlautsInName() {
         ServerSettings settings = new ServerSettings("Schätze & Gänge", 9000,
-                "http://localhost:8080", 7, 7, 4, 6, 1800, 3, 3, true, 60, null);
+                "http://localhost:8080", 7, 7, 4, 6, 1800, 3, 3, true, 60);
         SettingsStore store = new SettingsStore(folder.resolve("server.properties"));
 
         store.save(settings);
@@ -92,24 +92,14 @@ class SettingsStoreTest {
     }
 
     @Test
-    @Tag("NF-11")
-    void keepsRandomSeedAfterSaving() {
-        SettingsStore store = new SettingsStore(folder.resolve("server.properties"));
-
-        store.save(ServerSettings.DEFAULTS);
-
-        assertEquals(null, store.load().seed());
-    }
-
-    @Test
-    void readsFileWithoutSeedFromEarlierVersion() throws IOException {
+    void ignoresSeedFromEarlierVersion() throws IOException {
+        // Earlier versions saved a seed; the setting was removed until AIP6-47.
         Path file = folder.resolve("server.properties");
-        Files.writeString(file, "server.port=9100\n", StandardCharsets.UTF_8);
+        Files.writeString(file, "server.port=9100\ngame.seed=42\n", StandardCharsets.UTF_8);
 
         ServerSettings settings = new SettingsStore(file).load();
 
         assertEquals(9100, settings.port());
-        assertEquals(null, settings.seed());
     }
 
     @Test

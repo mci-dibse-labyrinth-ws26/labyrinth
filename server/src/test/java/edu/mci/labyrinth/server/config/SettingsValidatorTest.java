@@ -2,7 +2,6 @@ package edu.mci.labyrinth.server.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -58,9 +57,6 @@ class SettingsValidatorTest {
         "AUTOSTART             | ja",
         "LOBBY_COUNTDOWN_SECONDS | 9",
         "LOBBY_COUNTDOWN_SECONDS | 301",
-        "SEED                  | abc",
-        "SEED                  | 1.5",
-        "SEED                  | 99999999999999999999",
     })
     void rejectsValueOutsideLimitsWithReason(SettingKey key, String value) {
         ValidationResult result = validateWith(key, value);
@@ -90,10 +86,6 @@ class SettingsValidatorTest {
         "AUTOSTART             | FALSE",
         "LOBBY_COUNTDOWN_SECONDS | 10",
         "LOBBY_COUNTDOWN_SECONDS | 300",
-        "SEED                  | ''",
-        "SEED                  | 0",
-        "SEED                  | -9223372036854775808",
-        "SEED                  | 9223372036854775807",
     })
     void acceptsValueAtLimit(SettingKey key, String value) {
         assertTrue(validateWith(key, value).isValid());
@@ -146,24 +138,6 @@ class SettingsValidatorTest {
         values.put(SettingKey.TREASURES_PER_PLAYER, "3");
 
         assertTrue(SettingsValidator.validate(values).isValid());
-    }
-
-    @Test
-    @Tag("NF-11")
-    void readsFixedSeed() {
-        ServerSettings settings = validateWith(SettingKey.SEED, " 42 ").settings().orElseThrow();
-
-        assertEquals(42L, settings.seed());
-        assertTrue(settings.hasFixedSeed());
-    }
-
-    @Test
-    @Tag("NF-11")
-    void emptySeedMeansRandom() {
-        ServerSettings settings = validateWith(SettingKey.SEED, "").settings().orElseThrow();
-
-        assertNull(settings.seed());
-        assertFalse(settings.hasFixedSeed());
     }
 
     @Test

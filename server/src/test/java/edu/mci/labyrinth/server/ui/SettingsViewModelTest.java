@@ -78,16 +78,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    @Tag("NF-11")
-    void submitsSeedFromTextField() {
-        assertEquals("", viewModel.text(SettingKey.SEED).get());
-
-        viewModel.text(SettingKey.SEED).set("1234");
-
-        assertEquals(1234L, viewModel.submit().orElseThrow().seed());
-    }
-
-    @Test
     void autostartHasNoTextField() {
         assertThrows(IllegalArgumentException.class, () -> viewModel.text(SettingKey.AUTOSTART));
     }

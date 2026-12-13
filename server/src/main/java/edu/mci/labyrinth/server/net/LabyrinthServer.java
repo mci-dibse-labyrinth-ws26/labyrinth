@@ -1,6 +1,7 @@
 package edu.mci.labyrinth.server.net;
 
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
+import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import io.javalin.Javalin;
 import io.javalin.websocket.WsContext;
@@ -75,6 +76,38 @@ public final class LabyrinthServer {
         ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler();
         ConnectionHandler handler = new ConnectionHandler(lobby, new MessageCodec(),
                 InstantSource.system(), scheduler, serverVersion);
+        return start(port, handler, PING_INTERVAL, IDLE_TIMEOUT, scheduler::close);
+    }
+
+    /**
+     * Starts a server for the given lobby with the settings of the server window (F-201, A-20,
+     * A-36), real time and its own scheduler.
+     *
+     * <p>Like {@link #start(int, Lobby, String)}, the server creates the scheduler itself and
+     * closes it again in {@link #stop()}.
+     *
+     * @param port the port to listen on; 0 picks a free port
+     * @param lobby the lobby players join
+     * @param serverVersion version reported in {@code SERVER_INFO}
+     * @param autoStartEnabled whether a game starts by itself after the lobby countdown (A-20)
+     * @param lobbyCountdown time before the automatic start, 10 to 300 seconds (A-20)
+     * @param defaultGameSettings settings for a game started without own values (A-36)
+     * @return the running server
+     */
+    public static LabyrinthServer start(int port, Lobby lobby, String serverVersion,
+            boolean autoStartEnabled, Duration lobbyCountdown,
+            GameStartSettings defaultGameSettings) {
+        ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler();
+        ConnectionHandler handler;
+        try {
+            handler = new ConnectionHandler(lobby, new MessageCodec(), InstantSource.system(),
+                    scheduler, serverVersion, autoStartEnabled, lobbyCountdown,
+                    defaultGameSettings);
+        } catch (RuntimeException exception) {
+            // The handler rejected the settings: close the scheduler, so no thread is left over.
+            scheduler.close();
+            throw exception;
+        }
         return start(port, handler, PING_INTERVAL, IDLE_TIMEOUT, scheduler::close);
     }
 

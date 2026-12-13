@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Loads and saves the server settings in {@code server.properties}, so the settings form is
- * filled with the last values on the next start
+ * filled with the last values on the next start.
  *
  * <p>The file is local to each computer and listed in {@code .gitignore}. A missing file gives
  * the defaults. A value that is missing or invalid in the file is replaced by its default and

@@ -2,6 +2,7 @@ package edu.mci.labyrinth.server.config;
 
 /**
  * The settings of the game server, with their key in {@code server.properties} and their label
+ * in the settings form.
  */
 public enum SettingKey {
 
@@ -39,10 +40,7 @@ public enum SettingKey {
     AUTOSTART("lobby.autostart", "Autostart"),
 
     /** Countdown before an automatic start. */
-    LOBBY_COUNTDOWN_SECONDS("lobby.countdownSeconds", "Lobby-Countdown (s)"),
-
-    /** Start value of the random decisions; empty for a random seed. */
-    SEED("game.seed", "Seed");
+    LOBBY_COUNTDOWN_SECONDS("lobby.countdownSeconds", "Lobby-Countdown (s)");
 
     private final String key;
     private final String label;

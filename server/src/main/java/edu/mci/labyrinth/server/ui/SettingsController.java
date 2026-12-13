@@ -51,8 +51,6 @@ public final class SettingsController {
     @FXML
     private TextField lobbyCountdown;
     @FXML
-    private TextField seed;
-    @FXML
     private Label inventorySize;
     @FXML
     private ListView<String> errors;
@@ -81,14 +79,12 @@ public final class SettingsController {
                 Map.entry(SettingKey.GAME_DURATION_SECONDS, gameDuration),
                 Map.entry(SettingKey.BONUS_SPAWN_INTERVAL, bonusInterval),
                 Map.entry(SettingKey.MAX_BONUSES, maxBonuses),
-                Map.entry(SettingKey.LOBBY_COUNTDOWN_SECONDS, lobbyCountdown),
-                Map.entry(SettingKey.SEED, seed));
+                Map.entry(SettingKey.LOBBY_COUNTDOWN_SECONDS, lobbyCountdown));
         fields.forEach((key, field) -> field.textProperty()
                 .bindBidirectional(viewModel.text(key)));
         autostart.selectedProperty().bindBidirectional(viewModel.autostartProperty());
         turnTimeout.setText(ServerSettings.TURN_TIMEOUT_SECONDS + " s (fest vorgegeben)");
         inventorySize.setText(ServerSettings.INVENTORY_SIZE + " (fest vorgegeben)");
-        seed.setPromptText("leer = zufällig");
 
         errors.setItems(viewModel.errors());
         errors.visibleProperty().bind(Bindings.isNotEmpty(viewModel.errors()));
