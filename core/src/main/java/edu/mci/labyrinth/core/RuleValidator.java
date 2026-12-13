@@ -94,15 +94,19 @@ public final class RuleValidator {
         }
 
         if (gameDurationInSeconds != 0
-            && (gameDurationInSeconds < 300
-            || gameDurationInSeconds > 7200)) {
+            && (gameDurationInSeconds < GameConfig.MIN_GAME_DURATION
+            || gameDurationInSeconds > GameConfig.MAX_GAME_DURATION)) {
             throw new InvalidConfigException(
-                "Game duration must be 0 or between 300 and 7200 seconds");
+                "Game duration must be 0 or between "
+                    + GameConfig.MIN_GAME_DURATION + " and "
+                    + GameConfig.MAX_GAME_DURATION + " seconds");
         }
 
-        if (bonusSpawnInterval < 0 || bonusSpawnInterval > 10) {
+        if (bonusSpawnInterval < 0
+            || bonusSpawnInterval > GameConfig.MAX_BONUS_SPAWN_INTERVAL) {
             throw new InvalidConfigException(
-                "Bonus spawn interval must be between 0 and 10");
+                "Bonus spawn interval must be between 0 and "
+                    + GameConfig.MAX_BONUS_SPAWN_INTERVAL);
         }
     }
 
