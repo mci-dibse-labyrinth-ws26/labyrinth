@@ -1,7 +1,11 @@
 package edu.mci.labyrinth.server;
 
 import edu.mci.labyrinth.core.GameConfig;
+import edu.mci.labyrinth.server.config.DirectorySettings;
 import edu.mci.labyrinth.server.config.ServerSettings;
+import edu.mci.labyrinth.server.config.SettingsStore;
+import edu.mci.labyrinth.server.directory.DirectoryClient;
+import edu.mci.labyrinth.server.directory.DirectoryRegistration;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import edu.mci.labyrinth.server.net.LabyrinthServer;
@@ -17,6 +21,9 @@ import org.slf4j.LoggerFactory;
  * <p>Both the server window and the headless mode start the server through this class, so they
  * behave the same. The window uses {@link #lobby()} to show the players (F-205) and
  * {@link #startGame()} for the start button of the game master (F-206).
+ *
+ * <p>With a team key in {@code server.properties} the server also registers in the shared
+ * directory and unregisters when it stops, also on Ctrl+C (F-101 to F-103, F-105).
  */
 public final class GameServer {
 
@@ -25,21 +32,44 @@ public final class GameServer {
     private final Lobby lobby;
     private final LabyrinthServer network;
 
-    private GameServer(ServerSettings settings, Lobby lobby, LabyrinthServer network) {
+    /** Registration in the directory; {@code null} if no team key is configured. */
+    private final DirectoryRegistration directory;
+
+    private GameServer(ServerSettings settings, Lobby lobby, LabyrinthServer network,
+            DirectoryRegistration directory) {
         this.settings = settings;
         this.lobby = lobby;
         this.network = network;
+        this.directory = directory;
     }
 
     /**
-     * Starts the server with the given settings and logs them (F-232).
+     * Starts the server with the given settings, logs them (F-232) and registers it in the
+     * directory (F-101).
      *
-     * @param settings validated settings, passed on to the network part
-     * @param serverVersion version reported in {@code SERVER_INFO}
+     * @param settings          validated settings, passed on to the network part
+     * @param directorySettings team key and host for the directory, from
+     *                          {@code server.properties}
+     * @param serverVersion     version reported in {@code SERVER_INFO}
      * @return the running server
      */
-    public static GameServer start(ServerSettings settings, String serverVersion) {
-        return start(settings, settings.port(), serverVersion);
+    public static GameServer start(ServerSettings settings, DirectorySettings directorySettings,
+            String serverVersion) {
+        return start(settings, settings.port(), directorySettings, serverVersion);
+    }
+
+    /**
+     * Starts the server on the given port without the directory. Used by tests, which must never
+     * register in the real directory.
+     *
+     * @param settings      the validated server settings
+     * @param port          the port to listen on; {@code 0} for any free port
+     * @param serverVersion the version sent to clients
+     * @return the running server
+     */
+    static GameServer start(ServerSettings settings, int port, String serverVersion) {
+        DirectorySettings withoutKey = new DirectorySettings("", "localhost");
+        return start(settings, port, withoutKey, serverVersion);
     }
 
     /**
@@ -49,16 +79,19 @@ public final class GameServer {
      * <p>The network part gets the autostart switch, the lobby countdown and the default values
      * for a game (A-20, A-36). A game started without own values uses these defaults.
      *
-     * <p>Same as {@link #start(ServerSettings, String)}, but with an explicit port.
-     * Tests pass {@code 0}, so the operating system picks any free port.
+     * <p>Same as {@link #start(ServerSettings, DirectorySettings, String)}, but with an explicit
+     * port. Tests pass {@code 0}, so the operating system picks any free port.
      *
-     * @param settings      the validated server settings
-     * @param port          the port to listen on; {@code 0} for any free port
-     * @param serverVersion the version sent to clients
+     * @param settings          the validated server settings
+     * @param port              the port to listen on; {@code 0} for any free port
+     * @param directorySettings team key and host for the directory
+     * @param serverVersion     the version sent to clients
      * @return the running server
      */
-    static GameServer start(ServerSettings settings, int port, String serverVersion) {
+    static GameServer start(ServerSettings settings, int port, DirectorySettings directorySettings,
+            String serverVersion) {
         Objects.requireNonNull(settings, "Settings must not be null");
+        Objects.requireNonNull(directorySettings, "Directory settings must not be null");
         Lobby lobby = new Lobby(settings.maxPlayers());
         Duration lobbyCountdown = Duration.ofSeconds(settings.lobbyCountdownSeconds());
         GameStartSettings defaultGameSettings = toGameStartSettings(settings);
@@ -74,7 +107,40 @@ public final class GameServer {
                 ServerSettings.TURN_TIMEOUT_SECONDS, settings.bonusSpawnInterval(),
                 settings.maxBonuses(), settings.autostart(), settings.lobbyCountdownSeconds(),
                 settings.directoryUrl());
-        return new GameServer(settings, lobby, network);
+
+        DirectoryRegistration directory = startDirectoryRegistration(settings, network.port(),
+                directorySettings, lobby);
+        return new GameServer(settings, lobby, network, directory);
+    }
+
+    /**
+     * Registers the server in the shared directory and keeps it registered (F-101, F-102).
+     *
+     * <p>Without a team key the server runs without the directory and says so in the game log
+     * (F-105). With a key, a shutdown hook unregisters the server when the program ends, also on
+     * Ctrl+C, where the server window has no chance to call {@link #stop()} (F-103).
+     *
+     * @return the running registration, or {@code null} without a team key
+     */
+    private static DirectoryRegistration startDirectoryRegistration(ServerSettings settings,
+            int port, DirectorySettings directorySettings, Lobby lobby) {
+        if (!directorySettings.hasApiKey()) {
+            LOG.warn("No team key ({}) in {}, the server is not registered in the directory",
+                    SettingsStore.DIRECTORY_API_KEY, SettingsStore.FILE_NAME);
+            return null;
+        }
+
+        DirectoryClient client = new DirectoryClient(settings.directoryUrl(),
+                directorySettings.apiKey());
+        DirectoryRegistration directory = new DirectoryRegistration(client, lobby,
+                settings.serverName(), directorySettings.host(), port);
+        directory.start();
+
+        // The JVM runs this thread when it shuts down, also after Ctrl+C.
+        // "directory::stop" is a method reference: the thread calls directory.stop().
+        Thread unregisterOnExit = new Thread(directory::stop, "directory-unregister");
+        Runtime.getRuntime().addShutdownHook(unregisterOnExit);
+        return directory;
     }
 
     /**
@@ -164,9 +230,12 @@ public final class GameServer {
     }
 
     /**
-     * Stops the server and closes all connections.
+     * Unregisters the server from the directory, stops it and closes all connections (F-103).
      */
     public void stop() {
+        if (directory != null) {
+            directory.stop();
+        }
         network.stop();
         LOG.info("Server stopped");
     }

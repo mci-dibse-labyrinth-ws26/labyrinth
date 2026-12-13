@@ -1,6 +1,7 @@
 package edu.mci.labyrinth.server.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -119,5 +120,42 @@ class SettingsStoreTest {
     @Test
     void storesInWorkingDirectory() {
         assertEquals(Path.of(SettingsStore.FILE_NAME), SettingsStore.inWorkingDirectory().file());
+    }
+
+    @Test
+    @Tag("F-101")
+    void loadsTeamKeyAndHost() throws IOException {
+        Path file = folder.resolve("server.properties");
+        Files.writeString(file, "directory.apiKey= secret-key \nserver.host=10.0.0.5\n",
+                StandardCharsets.UTF_8);
+
+        DirectorySettings directory = new SettingsStore(file).loadDirectorySettings();
+
+        assertEquals("secret-key", directory.apiKey());
+        assertEquals("10.0.0.5", directory.host());
+    }
+
+    @Test
+    @Tag("F-105")
+    void loadsNoTeamKeyWithoutFile() {
+        SettingsStore store = new SettingsStore(folder.resolve("server.properties"));
+
+        DirectorySettings directory = store.loadDirectorySettings();
+
+        assertFalse(directory.hasApiKey());
+        assertEquals(DirectorySettings.defaultHost(), directory.host());
+    }
+
+    @Test
+    @Tag("F-101")
+    void savingTheFormKeepsTheTeamKey() throws IOException {
+        Path file = folder.resolve("server.properties");
+        Files.writeString(file, "directory.apiKey=secret-key\n", StandardCharsets.UTF_8);
+        SettingsStore store = new SettingsStore(file);
+
+        store.save(CUSTOM);
+
+        assertEquals("secret-key", store.loadDirectorySettings().apiKey());
+        assertEquals(CUSTOM, store.load());
     }
 }

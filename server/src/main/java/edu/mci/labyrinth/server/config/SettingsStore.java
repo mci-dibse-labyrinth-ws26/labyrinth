@@ -27,6 +27,20 @@ public final class SettingsStore {
     /** Name of the settings file in the working directory. */
     public static final String FILE_NAME = "server.properties";
 
+    /**
+     * Key of the team key for the directory in {@code server.properties} (F-101).
+     *
+     * <p>Not part of the settings form, so it is typed into the file by hand and never shown.
+     */
+    public static final String DIRECTORY_API_KEY = "directory.apiKey";
+
+    /**
+     * Key of the address the directory hands out to clients for this server (A-45).
+     *
+     * <p>Optional; without it the first non-local IPv4 address of the computer is used.
+     */
+    public static final String SERVER_HOST = "server.host";
+
     private static final Logger LOG = LoggerFactory.getLogger(SettingsStore.class);
 
     private static final String COMMENT = "Labyrinth-Server, Einstellungen";
@@ -72,12 +86,7 @@ public final class SettingsStore {
             return ServerSettings.DEFAULTS;
         }
 
-        Properties properties = new Properties();
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            properties.load(reader);
-        } catch (IOException exception) {
-            throw new UncheckedIOException("Settings file " + file + " cannot be read", exception);
-        }
+        Properties properties = readProperties();
 
         Map<SettingKey, String> values = ServerSettings.DEFAULTS.toValues();
         for (SettingKey key : SettingKey.values()) {
@@ -103,15 +112,47 @@ public final class SettingsStore {
     }
 
     /**
-     * Saves the settings, replacing the file.
+     * Loads the team key and the host for the directory (F-101, A-45).
+     *
+     * <p>A missing file or a missing key gives an empty key; the server then runs without the
+     * directory. A missing host gives {@link DirectorySettings#defaultHost()}.
+     *
+     * @return the directory values; the key is never logged
+     * @throws UncheckedIOException if the file exists but cannot be read
+     */
+    public DirectorySettings loadDirectorySettings() {
+        Properties properties = new Properties();
+        if (Files.exists(file)) {
+            properties = readProperties();
+        }
+
+        String apiKey = properties.getProperty(DIRECTORY_API_KEY, "").strip();
+        String host = properties.getProperty(SERVER_HOST, "").strip();
+        if (host.isEmpty()) {
+            host = DirectorySettings.defaultHost();
+        }
+        return new DirectorySettings(apiKey, host);
+    }
+
+    /**
+     * Saves the settings, replacing their values in the file.
+     *
+     * <p>Entries the settings form does not know, such as {@value #DIRECTORY_API_KEY}, are kept,
+     * so saving the form never deletes the team key.
      *
      * @param settings the settings to save
      * @throws UncheckedIOException if the file cannot be written
      */
     public void save(ServerSettings settings) {
+        // Start from the existing file, so entries typed in by hand survive.
         Properties properties = new Properties();
+        if (Files.exists(file)) {
+            properties = readProperties();
+        }
         Map<SettingKey, String> values = new EnumMap<>(settings.toValues());
-        values.forEach((key, value) -> properties.setProperty(key.key(), value));
+        for (Map.Entry<SettingKey, String> entry : values.entrySet()) {
+            properties.setProperty(entry.getKey().key(), entry.getValue());
+        }
 
         try {
             Path parent = file.toAbsolutePath().getParent();
@@ -126,5 +167,21 @@ public final class SettingsStore {
                     exception);
         }
         LOG.info("Settings saved to {}", file);
+    }
+
+    /**
+     * Reads all entries of the existing file.
+     *
+     * @return the entries
+     * @throws UncheckedIOException if the file cannot be read
+     */
+    private Properties readProperties() {
+        Properties properties = new Properties();
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Settings file " + file + " cannot be read", exception);
+        }
+        return properties;
     }
 }

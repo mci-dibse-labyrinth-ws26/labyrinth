@@ -31,7 +31,8 @@ public final class ServerApp {
         System.out.println(banner());
 
         if (isHeadless(args)) {
-            GameServer server = GameServer.start(SettingsStore.inWorkingDirectory().load(),
+            SettingsStore store = SettingsStore.inWorkingDirectory();
+            GameServer server = GameServer.start(store.load(), store.loadDirectorySettings(),
                     ServerVersion.current());
             System.out.println("Server läuft auf Port " + server.port());
             Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
