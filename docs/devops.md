@@ -356,15 +356,17 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
 |---|---|---|
 | `core` | Zeilenabdeckung des Moduls | 80 % |
 | `core` | Zweigabdeckung der Klassen `RuleValidator*` (V-05 bis V-12, V-15) | 100 % |
-| `server` | Zeilenabdeckung des Moduls, ohne `ServerApp` und `ServerWindow` | 70 % |
+| `server` | Zeilenabdeckung des Moduls, ohne `ServerApp`, `ServerWindow` und die FXML-Controller (`server.ui.*Controller`) | 70 % |
 | `server` | Zweigabdeckung der Prüfklassen `MessageValidator*` (V-01), `PlayerActiveValidator*` (V-02), `ActiveTurnValidator*` (V-03), `TurnPhaseValidator*` (V-04), `StartGameAdminValidator*` (V-13), `StartGamePlayerCountValidator*` (V-14), `LoginValidator*` (V-16), `MessageRateLimiter*` (V-17) | 100 % |
 | `protocol`, `client-desktop` | keine | – |
 
 - Gemessen wird nur vorhandener Code. Eine Regel für Klassen, die es noch nicht
   gibt, prüft nichts; offene Tickets lassen also keinen Build scheitern.
-- Startklasse und JavaFX-Fenster des Servers sind von Bericht und Prüfung
+- Startklasse, JavaFX-Fenster und FXML-Controller des Servers
+  (`server.ui.*Controller`, seit AIP6-36) sind von Bericht und Prüfung
   ausgenommen (Testplan 5.2), über `classDirectories` für alle Tasks vom Typ
-  `JacocoReportBase` in `server/build.gradle.kts`.
+  `JacocoReportBase` in `server/build.gradle.kts`. Die Logik dahinter liegt in
+  ViewModels und Konfigurationsklassen und wird mitgemessen.
 - Prüfklassen im Server (AIP6-65, AIP6-69): Eingetragen sind alle
   Prüfklassen, die der Server selbst hat: V-01, V-16 und V-17 aus AIP6-33,
   V-13 und V-14 aus AIP6-34, V-02 bis V-04 aus AIP6-35 (Pakete `server.net`,
@@ -431,20 +433,36 @@ ein, in `server/build.gradle.kts` und `client-desktop/build.gradle.kts`:
 ```kotlin
 javafx {
     version = libs.versions.javafx.get()
-    modules("javafx.controls")
+    modules("javafx.controls", "javafx.fxml")
 }
 ```
 
-Weitere JavaFX-Module (z. B. `javafx.fxml`) werden in der `build.gradle.kts`
-des jeweiligen Moduls ergänzt.
+Beide Oberflächen bestehen aus FXML-Ansichten mit CSS (Client seit AIP6-32,
+Server seit AIP6-36), daher `javafx.fxml`. Weitere JavaFX-Module werden in der
+`build.gradle.kts` des jeweiligen Moduls ergänzt.
 
 Version 21: JavaFX 25 und neuer benötigen ein neueres JDK als 21.
 
 **Server mit und ohne Fenster:** Startklasse des Servers ist `ServerApp`.
-Ohne Parameter öffnet sie das Fenster `ServerWindow` (Pflichtenheft M-01).
-Mit `--headless` läuft der Server ohne Fenster (S-04, F-237); JavaFX wird
-dabei gar nicht gestartet. Das braucht man auf Rechnern ohne Bildschirm,
-etwa für Integrationstests.
+Ohne Parameter öffnet sie das Fenster `ServerWindow` (Pflichtenheft M-01):
+zuerst den Einstellungsdialog (F-201, F-202), nach „Starten“ Lobby und
+Spielprotokoll. Mit `--headless` läuft der Server ohne Fenster (S-04, F-237);
+JavaFX wird dabei gar nicht gestartet. Das braucht man auf Rechnern ohne
+Bildschirm, etwa für Integrationstests.
+
+**Einstellungen in `server.properties`:** Der Dialog speichert seine Werte in
+`server.properties` im Arbeitsverzeichnis (bei `:server:run` also im Ordner
+`server/`) und füllt sich beim nächsten Start damit (Pflichtenheft 12.4). Der
+Server ohne Fenster liest dieselbe Datei. Fehlt sie, gelten die Standardwerte
+aus Pflichtenheft 6.6; ein ungültiger Wert in der Datei wird durch seinen
+Standardwert ersetzt und als WARN protokolliert, der Server startet trotzdem.
+Die Datei ist lokal und steht in `.gitignore`.
+
+**Spielprotokoll im Fenster:** Ein eigener Logback-Appender
+(`server.log.GameLogAppender`, eingetragen in `server/src/main/resources/logback.xml`)
+zeigt alles ab INFO im Serverfenster (M-07, F-232). Weil der Appender
+Logback-Klassen erweitert, ist `logback-classic` im Server `implementation`
+statt nur `runtimeOnly`. Die Protokolldatei je Partie folgt mit AIP6-47.
 
 ### 4.11 Wichtige Befehle
 
@@ -798,4 +816,5 @@ ab Schritt 3 wiederholen.
 | 07.12.2026 | JaCoCo-Regel für die Prüfklassen im Server: 100 % Zweigabdeckung für V-01, V-16, V-17; Jackson als `api` in `protocol` und „JSON nur über den Codec“ festgehalten (Abschnitte 4.4, 4.8) | Branch `chore/AIP6-65-jacoco-server` |
 | 10.12.2026 | Plattformtest unter Windows und macOS per Knopfdruck (Abschnitt 5.8, ADR 0009); Abgabe-Routine mit Tag-Schema, Projektversion und Checkliste (Abschnitt 7); Vorlage für Testprotokolle (`docs/testprotokolle/`) | Branch `chore/AIP6-17-abgabe-routine` |
 | 13.12.2026 | JaCoCo-Regel für die übrigen Prüfklassen im Server: 100 % Zweigabdeckung auch für V-02 bis V-04, V-13, V-14; damit sind alle Prüfklassen im Server erfasst (Abschnitt 4.8) | Branch `chore/AIP6-69-jacoco-server-restliche-pruefklassen` |
+| 13.12.2026 | Nachträge zur Server-GUI (AIP6-36): FXML-Controller von der Abdeckung ausgenommen; `javafx.fxml` in Server und Client; Einstellungsdialog, `server.properties` und Protokoll-Appender beschrieben (Abschnitte 4.8, 4.10) | Branch `docs/AIP6-36-server-gui` |
 
