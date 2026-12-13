@@ -1,0 +1,91 @@
+package edu.mci.labyrinth.client.view;
+
+import edu.mci.labyrinth.client.model.PlayerInfo;
+import edu.mci.labyrinth.client.viewmodel.GameViewModel;
+import edu.mci.labyrinth.core.Tile;
+import edu.mci.labyrinth.core.Treasure;
+import javafx.fxml.FXML;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.layout.StackPane;
+
+/**
+ * Binds the game view to its view model (F-305).
+ */
+final class GameController {
+
+    private final GameViewModel viewModel;
+    private final BoardView boardView = new BoardView();
+
+    @FXML
+    private StackPane boardContainer;
+    @FXML
+    private Label targetBadge;
+    @FXML
+    private Label targetName;
+    @FXML
+    private Canvas spareCanvas;
+    @FXML
+    private Label turnTimeLabel;
+    @FXML
+    private Label gameTimeLabel;
+    @FXML
+    private ListView<PlayerInfo> playerList;
+    @FXML
+    private ListView<String> eventList;
+
+    GameController(GameViewModel viewModel) {
+        this.viewModel = viewModel;
+    }
+
+    @FXML
+    private void initialize() {
+        boardView.boardProperty().bind(viewModel.boardProperty());
+        boardView.setFigures(viewModel.figurePositions());
+        boardView.setHomes(viewModel.homePositions());
+        boardView.setInsertionPoints(viewModel.insertionPoints());
+        boardContainer.getChildren().add(boardView);
+
+        showTarget(viewModel.ownTargetProperty().get());
+        viewModel.ownTargetProperty().addListener((obs, old, target) -> showTarget(target));
+        drawSpareTile(viewModel.spareTileProperty().get());
+        viewModel.spareTileProperty().addListener((obs, old, tile) -> drawSpareTile(tile));
+
+        turnTimeLabel.textProperty().bind(viewModel.turnTimeTextProperty());
+        gameTimeLabel.textProperty().bind(viewModel.gameTimeTextProperty());
+
+        playerList.setItems(viewModel.players());
+        playerList.setCellFactory(list -> new PlayerCell(this::statusOf));
+        eventList.setItems(viewModel.events());
+    }
+
+    private void showTarget(Treasure target) {
+        targetBadge.setVisible(target != null);
+        targetBadge.setText(target == null ? "" : GameSymbols.treasureLabel(target));
+        targetName.setText(target == null ? "unbekannt" : target.name());
+    }
+
+    private void drawSpareTile(Tile tile) {
+        GraphicsContext g = spareCanvas.getGraphicsContext2D();
+        g.clearRect(0, 0, spareCanvas.getWidth(), spareCanvas.getHeight());
+        if (tile != null) {
+            TilePainter.paintTile(g, tile, 0, 0, spareCanvas.getWidth());
+        }
+    }
+
+    private String statusOf(PlayerInfo player) {
+        Integer remaining = viewModel.remainingTreasures().get(player.color());
+        String text = "noch " + (remaining == null ? 0 : remaining) + " Schätze";
+        if (player.color() == viewModel.currentPlayerProperty().get()) {
+            text += " · am Zug";
+        }
+        return text;
+    }
+
+    @FXML
+    private void leave() {
+        viewModel.leave();
+    }
+}
