@@ -72,6 +72,7 @@ final class LobbyController {
                 1, GameConfig.MAX_TREASURES, 1);
         bind(durationSpinner, viewModel.gameDurationMinutesProperty(), 0, 120, 5);
         bind(bonusSpinner, viewModel.bonusSpawnIntervalProperty(), 0, 10, 1);
+        bonusSpinner.setDisable(true);
 
         errorLabel.textProperty().bind(viewModel.errorMessageProperty());
         errorLabel.visibleProperty().bind(viewModel.errorMessageProperty().isNotEmpty());
