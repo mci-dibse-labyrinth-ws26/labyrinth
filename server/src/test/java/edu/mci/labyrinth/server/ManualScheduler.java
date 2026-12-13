@@ -1,4 +1,6 @@
-package edu.mci.labyrinth.server.net;
+package edu.mci.labyrinth.server;
+
+import edu.mci.labyrinth.server.net.TaskScheduler;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -7,7 +9,7 @@ import java.util.List;
 /**
  * Scheduler for tests: tasks run only when the test moves time forward (AE-6).
  */
-final class ManualScheduler implements TaskScheduler {
+public final class ManualScheduler implements TaskScheduler {
 
     private final List<Entry> entries = new ArrayList<>();
     private Duration now = Duration.ZERO;
@@ -20,7 +22,7 @@ final class ManualScheduler implements TaskScheduler {
     }
 
     /** Moves time forward and runs every task that is due and not cancelled. */
-    void advance(Duration duration) {
+    public void advance(Duration duration) {
         now = now.plus(duration);
         for (Entry entry : List.copyOf(entries)) {
             if (!entry.cancelled && !entry.done && entry.due.compareTo(now) <= 0) {
@@ -31,7 +33,7 @@ final class ManualScheduler implements TaskScheduler {
     }
 
     /** Number of tasks that are still waiting to run. */
-    long pending() {
+    public long pending() {
         return entries.stream().filter(entry -> !entry.cancelled && !entry.done).count();
     }
 

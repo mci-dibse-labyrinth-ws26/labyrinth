@@ -4,6 +4,7 @@ import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
+import edu.mci.labyrinth.server.ManualScheduler;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;

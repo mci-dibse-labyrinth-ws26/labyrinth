@@ -20,6 +20,7 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.server.ManualScheduler;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import org.junit.jupiter.api.AfterEach;

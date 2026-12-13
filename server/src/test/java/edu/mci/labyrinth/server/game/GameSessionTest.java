@@ -1,4 +1,4 @@
-package edu.mci.labyrinth.server.net;
+package edu.mci.labyrinth.server.game;
 
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.GameSetup;
@@ -23,9 +23,8 @@ import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.TurnState;
+import edu.mci.labyrinth.server.ManualScheduler;
 import edu.mci.labyrinth.server.TestClock;
-import edu.mci.labyrinth.server.game.GameCommandRejectedException;
-import edu.mci.labyrinth.server.game.GameSession;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.LobbyMember;
 import org.junit.jupiter.api.AfterEach;
@@ -100,6 +99,7 @@ class GameSessionTest {
     @Tag("V-03")
     @Tag("V-04")
     @Tag("F-212")
+    @Tag("A-54")
     void rejectsWithoutChangingStateAndAllowsRetry() throws GameCommandRejectedException {
         rejected("unknown", PUSH, ErrorCode.PLAYER_NOT_CONNECTED);
         rejected("blue", PUSH, ErrorCode.NOT_YOUR_TURN);
@@ -134,7 +134,25 @@ class GameSessionTest {
     }
 
     @Test
+    @Tag("A-10")
+    void passingMoveKeepsPositionAndCountsNoSteps() throws GameCommandRejectedException {
+        session.handle("red", PUSH);
+        session.handle("red", PASS);
+        var before = session.snapshot().data().players().getFirst().currentPosition();
+
+        session.handle("red", PASS);
+
+        assertEquals(before, session.snapshot().data().players().getFirst().currentPosition());
+        assertEquals("blue", session.snapshot().data().currentTurnInfo().activePlayerId());
+        session.leave("blue");
+        var over = assertInstanceOf(GameOverMessage.class, events.getLast().message());
+        assertEquals("red", over.data().ranking().getFirst().playerId());
+        assertEquals(0, over.data().ranking().getFirst().stats().stepsTaken());
+    }
+
+    @Test
     @Tag("F-213")
+    @Tag("A-13")
     @Tag("A-14")
     @Tag("A-53")
     void collectsTreasureAndWinsOnlyAfterReturningHome() throws GameCommandRejectedException {
@@ -166,6 +184,7 @@ class GameSessionTest {
 
     @Test
     @Tag("A-22")
+    @Tag("V-02")
     void timeoutWarnsThenRemovesPlayer() {
         advance(30);
         assertInstanceOf(TimeoutWarningMessage.class, events.getLast().message());
@@ -175,6 +194,7 @@ class GameSessionTest {
         var over = assertInstanceOf(GameOverMessage.class, events.getLast().message());
         assertEquals("blue", over.data().winnerPlayerId());
         assertEquals("TOO_FEW_PLAYERS", over.data().reason());
+        rejected("red", PUSH, ErrorCode.PLAYER_NOT_CONNECTED);
     }
 
     @Test
