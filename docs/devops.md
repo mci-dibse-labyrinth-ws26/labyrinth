@@ -214,6 +214,15 @@ Regeln:
   wird gruppenübergreifend abgestimmt (Lastenheft, Abschnitt 5) und soll nicht
   an internen Klassen hängen. Server und Client übersetzen zwischen beiden.
 - `client-desktop` kennt `server` nicht und umgekehrt.
+- `protocol` gibt Jackson mit `api(...)` weiter (Plugin `java-library`, seit
+  AIP6-33). Grund: Die Records in `protocol` tragen Jackson-Annotationen
+  (`@JsonTypeInfo`, `@JsonProperty` …). Ohne Jackson auf dem Klassenpfad
+  scheitert `javadoc` in `server` und `client-desktop` (Javadoc-Prüfung, 4.9).
+  Auch Annotationen in öffentlichen Typen gehören also zur Schnittstelle eines
+  Moduls.
+- Jackson ist dadurch in `server` und `client-desktop` sichtbar, wird aber nur
+  in `protocol` verwendet: JSON läuft ausschließlich über den `MessageCodec`,
+  der nur eigene Exceptions wirft. Server und Client importieren kein Jackson.
 - Anwendungen haben das Gradle-Plugin `application` und damit die Aufgabe
   `run`. Die Startklasse steht in `application { mainClass = ... }`.
 - Paketnamen: `edu.mci.labyrinth.<modul>` (abgeleitet von der Domain
@@ -347,6 +356,7 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
 | `core` | Zeilenabdeckung des Moduls | 80 % |
 | `core` | Zweigabdeckung der Klassen `RuleValidator*` (V-05 bis V-12, V-15) | 100 % |
 | `server` | Zeilenabdeckung des Moduls, ohne `ServerApp` und `ServerWindow` | 70 % |
+| `server` | Zweigabdeckung der Prüfklassen `MessageValidator*` (V-01), `LoginValidator*` (V-16), `MessageRateLimiter*` (V-17) | 100 % |
 | `protocol`, `client-desktop` | keine | – |
 
 - Gemessen wird nur vorhandener Code. Eine Regel für Klassen, die es noch nicht
@@ -354,8 +364,10 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
 - Startklasse und JavaFX-Fenster des Servers sind von Bericht und Prüfung
   ausgenommen (Testplan 5.2), über `classDirectories` für alle Tasks vom Typ
   `JacocoReportBase` in `server/build.gradle.kts`.
-- Die Regel für die Prüfklassen im Server (V-01 bis V-04, V-13, V-14, V-16,
-  V-17) folgt, sobald diese Klassen existieren (AIP6-65).
+- Prüfklassen im Server (AIP6-65): Eingetragen sind die Klassen aus AIP6-33
+  (V-01, V-16, V-17). Die Klassen für V-02 bis V-04, V-13 und V-14 kommen
+  dazu, sobald AIP6-34 und AIP6-35 gemergt sind. Wie in `core` steht am Ende
+  jedes Namens ein `*`, damit innere Klassen mitgeprüft werden.
 - **Seit 27.11.2026 scharf (AIP6-67):** `jacocoTestCoverageVerification` hängt
   im Konventions-Plugin an `check`. Damit scheitert `build`, lokal wie in der
   Pipeline, sobald ein Modul einen Mindestwert unterschreitet, und zwar im
@@ -673,4 +685,5 @@ Git-Tag markiert, damit jederzeit nachvollziehbar ist, was abgegeben wurde.
 | 11.11.2026 | Branch-Schutz für `main` als Ruleset `protect-main`: nur per Pull Request, eine fremde Freigabe, Pflicht-Prüfung `build`, offene Kommentare erledigt, nur Squash; Notausgang für Owner nur über Pull Requests; kein `CODEOWNERS` (Abschnitt 6, ADR 0008) | GitHub-Oberfläche, Branch `docs/AIP6-16-branch-schutz-main` |
 | 18.11.2026 | Testabdeckung mit JaCoCo: Bericht nach jedem Testlauf; Mindestwerte für `core` und `server` laut Testplan 5.1 vorbereitet, scharf ab Phase 3; Pipeline mit `--continue`, Test- und Abdeckungsberichte als Artefakt `testberichte`, `actions/upload-artifact@v7` (Abschnitte 4.8, 5.3, 5.7) | Branch `chore/AIP6-15-testberichte-testabdeckung` |
 | 27.11.2026 | Mindestwerte der Testabdeckung scharf geschaltet: `jacocoTestCoverageVerification` hängt an `check`, `build` scheitert bei Unterschreitung (Abschnitt 4.8) | Branch `chore/AIP6-67-mindestwerte-scharf-schalten` |
+| 07.12.2026 | JaCoCo-Regel für die Prüfklassen im Server: 100 % Zweigabdeckung für V-01, V-16, V-17; Jackson als `api` in `protocol` und „JSON nur über den Codec“ festgehalten (Abschnitte 4.4, 4.8) | Branch `chore/AIP6-65-jacoco-server` |
 
