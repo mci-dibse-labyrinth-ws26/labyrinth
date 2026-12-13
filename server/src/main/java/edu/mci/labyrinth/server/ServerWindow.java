@@ -78,7 +78,8 @@ public final class ServerWindow extends Application {
         }
 
         try {
-            server = GameServer.start(settings, ServerVersion.current());
+            server = GameServer.start(settings, store.loadDirectorySettings(),
+                    ServerVersion.current());
         } catch (RuntimeException exception) {
             LOG.error("Server could not be started on port {}", settings.port(), exception);
             new Alert(Alert.AlertType.ERROR, "Der Server konnte auf Port " + settings.port()

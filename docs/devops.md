@@ -458,6 +458,16 @@ aus Pflichtenheft 6.6; ein ungültiger Wert in der Datei wird durch seinen
 Standardwert ersetzt und als WARN protokolliert, der Server startet trotzdem.
 Die Datei ist lokal und steht in `.gitignore`.
 
+**Verzeichnisserver (AIP6-37):** Zusätzlich zu den Werten aus dem Dialog
+liest der Server aus `server.properties` den Team-Key `directory.apiKey` und
+optional `server.host` (Adresse, die das Verzeichnis an Clients weitergibt;
+ohne Eintrag die erste nicht-lokale IPv4-Adresse, A-45). Beide werden von Hand
+eingetragen, nie im Dialog angezeigt und beim Speichern des Dialogs nicht
+überschrieben. Ohne Team-Key läuft der Server ohne Verzeichnis. Der Client
+nimmt die Verzeichnisadresse über `--directory=URL`, sonst
+`http://localhost:8080`. Tests nutzen einen Ersatz-Verzeichnisserver im
+Testcode und nie den echten Key.
+
 **Spielprotokoll im Fenster:** Ein eigener Logback-Appender
 (`server.log.GameLogAppender`, eingetragen in `server/src/main/resources/logback.xml`)
 zeigt alles ab INFO im Serverfenster (M-07, F-232). Weil der Appender

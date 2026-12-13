@@ -1,9 +1,11 @@
 package edu.mci.labyrinth.client;
 
+import edu.mci.labyrinth.client.directory.DirectoryServerList;
 import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
 import edu.mci.labyrinth.client.view.ScreenLoader;
+import java.util.Map;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
@@ -13,6 +15,10 @@ import javafx.stage.Stage;
  *
  * <p>Opens one window at the minimum resolution of 1280 x 720 pixels (Pflichtenheft 3.3) and
  * swaps its content whenever the {@link Navigator} changes the screen.
+ *
+ * <p>The server list comes from the shared directory. Its address can be set on the command
+ * line with {@code --directory=http://host:port} (F-105); without it
+ * {@value DirectoryServerList#DEFAULT_URL} is used.
  */
 public class ClientApp extends Application {
 
@@ -21,6 +27,9 @@ public class ClientApp extends Application {
 
     /** Height of the window at start. */
     static final double HEIGHT = 720;
+
+    /** Name of the command line option for the directory address, used as --directory=URL. */
+    static final String DIRECTORY_OPTION = "directory";
 
     /**
      * Creates the client application. Called by the JavaFX launcher.
@@ -31,7 +40,8 @@ public class ClientApp extends Application {
     /**
      * Starts the desktop client.
      *
-     * @param args command line arguments, passed on to JavaFX
+     * @param args command line arguments, passed on to JavaFX; {@code --directory=URL} sets
+     *             the address of the directory
      */
     public static void main(String[] args) {
         launch(args);
@@ -41,7 +51,11 @@ public class ClientApp extends Application {
     public void start(Stage stage) {
         Navigator navigator = new Navigator(Screen.CONNECTION);
         ClientSession session = new ClientSession();
-        ScreenLoader loader = new ScreenLoader(navigator, session);
+        String directoryUrl = directoryUrl(getParameters().getNamed());
+        DirectoryServerList directory = new DirectoryServerList(directoryUrl);
+        // "directory::fetchServers" is a method reference: the screen calls
+        // directory.fetchServers() whenever it loads the list.
+        ScreenLoader loader = new ScreenLoader(navigator, session, directory::fetchServers);
 
         Scene scene = new Scene(loader.load(navigator.currentScreen()), WIDTH, HEIGHT);
         scene.getStylesheets().add(ScreenLoader.stylesheet());
@@ -55,6 +69,20 @@ public class ClientApp extends Application {
         stage.setMinHeight(640);
         stage.setScene(scene);
         stage.show();
+    }
+
+    /**
+     * Reads the directory address from the named command line options.
+     *
+     * @param namedOptions options given as {@code --name=value}
+     * @return the value of {@code --directory}, or the default address if it is missing or blank
+     */
+    static String directoryUrl(Map<String, String> namedOptions) {
+        String url = namedOptions.get(DIRECTORY_OPTION);
+        if (url == null || url.isBlank()) {
+            return DirectoryServerList.DEFAULT_URL;
+        }
+        return url.strip();
     }
 
     static String windowTitle(Screen screen) {
