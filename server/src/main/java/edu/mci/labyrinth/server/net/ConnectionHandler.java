@@ -340,7 +340,7 @@ public final class ConnectionHandler {
             ErrorCode code = switch (exception.reason()) {
                 case NOT_ADMIN -> ErrorCode.NOT_ADMIN;
                 case NOT_ENOUGH_PLAYERS -> ErrorCode.NOT_ENOUGH_PLAYERS;
-                case GAME_ALREADY_STARTED -> ErrorCode.GAME_ALREADY_STARTED;
+                case GAME_ALREADY_STARTED -> ErrorCode.INVALID_TURN_PHASE;
             };
 
             reject(session, code, "START_GAME", exception.getMessage());

@@ -416,6 +416,7 @@ class ConnectionHandlerTest {
 
     @Test
     @Tag("V-15")
+    @Tag("F-202")
     void rejectsStartGameWithInvalidConfiguration() {
         FakeConnection anna = login("a", "Anna");
         login("b", "Ben");
@@ -465,7 +466,7 @@ class ConnectionHandlerTest {
 
         handler.onMessage(anna, startGameJson(9, 9));
 
-        assertError(anna, ErrorCode.GAME_ALREADY_STARTED, "START_GAME");
+        assertError(anna, ErrorCode.INVALID_TURN_PHASE, "START_GAME");
         assertTrue(lobby.isGameRunning());
     }
 
