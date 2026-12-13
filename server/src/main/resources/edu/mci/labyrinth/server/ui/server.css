@@ -1,0 +1,26 @@
+/* Gestaltung des Serverfensters. */
+.title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.summary {
+    -fx-font-size: 13px;
+}
+
+.errors .list-cell {
+    -fx-text-fill: #b00020;
+}
+
+.game-log .list-cell {
+    -fx-font-family: "Monospaced";
+}
+
+.game-log .list-cell.log-warn {
+    -fx-text-fill: #a15c00;
+}
+
+.game-log .list-cell.log-error {
+    -fx-text-fill: #b00020;
+    -fx-font-weight: bold;
+}

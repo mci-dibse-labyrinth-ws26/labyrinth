@@ -2,15 +2,16 @@ package edu.mci.labyrinth.server;
 
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.protocol.ProtocolVersion;
-import edu.mci.labyrinth.server.net.LabyrinthServer;
+import edu.mci.labyrinth.server.config.SettingsStore;
 import java.util.Arrays;
 import javafx.application.Application;
 
 /**
  * Entry point of the game server.
  *
- * <p>Starts the WebSocket endpoint on port {@value LabyrinthServer#DEFAULT_PORT} and opens the
- * server window. With the command line option {@code --headless} the server runs without a
+ * <p>By default the server window opens; the game master checks the settings there and starts
+ * the server (F-201). With the command line option {@code --headless} the server starts right
+ * away with the settings from {@code server.properties}, or the defaults, and runs without a
  * window (S-04, F-237) until the process is stopped.
  */
 public final class ServerApp {
@@ -27,15 +28,14 @@ public final class ServerApp {
      *             server without a window
      */
     public static void main(String[] args) {
-        LabyrinthServer server =
-                LabyrinthServer.start(LabyrinthServer.DEFAULT_PORT, ServerVersion.current());
-        System.out.println(banner() + " auf Port " + server.port());
+        System.out.println(banner());
 
         if (isHeadless(args)) {
+            GameServer server = GameServer.start(SettingsStore.inWorkingDirectory().load(),
+                    ServerVersion.current());
             Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
         } else {
             Application.launch(ServerWindow.class, args);
-            server.stop();
         }
     }
 

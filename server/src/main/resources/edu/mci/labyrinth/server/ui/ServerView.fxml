@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hauptansicht des Spielservers: Lobby, Spielstart und Spielprotokoll
+     (M-01, M-07, F-205, F-206, F-232). Controller: ServerController. -->
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+  <top>
+    <Label fx:id="summary" styleClass="summary">
+      <padding><Insets top="8" right="12" bottom="8" left="12"/></padding>
+    </Label>
+  </top>
+  <center>
+    <SplitPane dividerPositions="0.38">
+      <VBox spacing="8">
+        <padding><Insets top="8" right="8" bottom="8" left="8"/></padding>
+        <Label text="Lobby" styleClass="title"/>
+        <TableView fx:id="players" VBox.vgrow="ALWAYS">
+          <columns>
+            <TableColumn fx:id="nameColumn" text="Name" prefWidth="110"/>
+            <TableColumn fx:id="colorColumn" text="Farbe" prefWidth="70"/>
+            <TableColumn fx:id="adminColumn" text="Admin" prefWidth="55"/>
+            <TableColumn fx:id="aiColumn" text="KI" prefWidth="40"/>
+            <TableColumn fx:id="connectedColumn" text="Verbunden" prefWidth="75"/>
+          </columns>
+        </TableView>
+        <Label fx:id="status"/>
+        <Button fx:id="startButton" text="Partie starten" onAction="#onStartGame"/>
+      </VBox>
+      <VBox spacing="8">
+        <padding><Insets top="8" right="8" bottom="8" left="8"/></padding>
+        <Label text="Spielprotokoll" styleClass="title"/>
+        <ListView fx:id="log" VBox.vgrow="ALWAYS" styleClass="game-log"/>
+      </VBox>
+    </SplitPane>
+  </center>
+</BorderPane>

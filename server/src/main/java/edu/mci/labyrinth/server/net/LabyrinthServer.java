@@ -55,8 +55,22 @@ public final class LabyrinthServer {
      * @return the running server
      */
     public static LabyrinthServer start(int port, String serverVersion) {
+        return start(port, new Lobby(4), serverVersion);
+    }
+
+    /**
+     * Starts a server for the given lobby with real time and its own scheduler.
+     *
+     * <p>The caller keeps the lobby, for example to show it in the server window (F-205).
+     *
+     * @param port the port to listen on; 0 picks a free port
+     * @param lobby the lobby players join
+     * @param serverVersion version reported in {@code SERVER_INFO}
+     * @return the running server
+     */
+    public static LabyrinthServer start(int port, Lobby lobby, String serverVersion) {
         ExecutorTaskScheduler scheduler = new ExecutorTaskScheduler();
-        ConnectionHandler handler = new ConnectionHandler(new Lobby(4), new MessageCodec(),
+        ConnectionHandler handler = new ConnectionHandler(lobby, new MessageCodec(),
                 InstantSource.system(), scheduler, serverVersion);
         return start(port, handler, PING_INTERVAL, IDLE_TIMEOUT, scheduler::close);
     }

@@ -188,4 +188,23 @@ class LobbyTest {
         assertEquals(4, lobby.members().size());
         assertEquals(Set.of(PlayerColor.values()), colors);
     }
+
+    @Test
+    @Tag("F-205")
+    void informsListenersAboutChanges() throws LoginRejectedException {
+        List<Integer> sizes = new ArrayList<>();
+        Runnable listener = () -> sizes.add(lobby.members().size());
+        lobby.addChangeListener(listener);
+
+        LobbyMember anna = lobby.join("Anna");
+        lobby.join("Ben");
+        lobby.leave(anna.playerId());
+        lobby.leave("unknown");
+        lobby.setGameRunning(true);
+        lobby.setGameRunning(true);
+        lobby.removeChangeListener(listener);
+        lobby.setGameRunning(false);
+
+        assertEquals(List.of(1, 2, 1, 1), sizes);
+    }
 }
