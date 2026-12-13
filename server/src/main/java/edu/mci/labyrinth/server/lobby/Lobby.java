@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The players waiting for the next game, in the order they joined.
@@ -20,6 +22,8 @@ import java.util.UUID;
  * the admin; when the admin leaves, the next oldest player takes over (A-35).
  *
  * <p>All methods are synchronized, because the WebSocket server calls them from several threads.
+ * Listeners registered with {@link #addChangeListener(Runnable)} learn about every change, for
+ * example the server window that shows the lobby (F-205).
  */
 public final class Lobby {
 
@@ -28,6 +32,7 @@ public final class Lobby {
     private final int maxPlayers;
     private final List<LobbyMember> members = new ArrayList<>();
     private final SecureRandom random = new SecureRandom();
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
     private boolean gameRunning;
 
     /**
@@ -59,6 +64,7 @@ public final class Lobby {
         LobbyMember member = new LobbyMember(
                 UUID.randomUUID().toString(), username, firstFreeColor(), newToken());
         members.add(member);
+        notifyChange();
         return member;
     }
 
@@ -69,7 +75,11 @@ public final class Lobby {
      * @return {@code true} if the player was in the lobby
      */
     public synchronized boolean leave(String playerId) {
-        return members.removeIf(member -> member.playerId().equals(playerId));
+        boolean removed = members.removeIf(member -> member.playerId().equals(playerId));
+        if (removed) {
+            notifyChange();
+        }
+        return removed;
     }
 
     /**
@@ -124,7 +134,37 @@ public final class Lobby {
      * @param gameRunning {@code true} when a game starts, {@code false} when it ends
      */
     public synchronized void setGameRunning(boolean gameRunning) {
-        this.gameRunning = gameRunning;
+        if (this.gameRunning != gameRunning) {
+            this.gameRunning = gameRunning;
+            notifyChange();
+        }
+    }
+
+    /**
+     * Registers a listener that is called after every change of the members or of the game
+     * state.
+     *
+     * <p>The listener runs on the thread that changed the lobby while the lobby is locked, so it
+     * must return quickly and must not block; it should read the new state with
+     * {@link #members()} or hand the work to its own thread.
+     *
+     * @param listener called after every change
+     */
+    public void addChangeListener(Runnable listener) {
+        changeListeners.add(Objects.requireNonNull(listener, "Listener must not be null"));
+    }
+
+    /**
+     * Removes a listener registered with {@link #addChangeListener(Runnable)}.
+     *
+     * @param listener the listener to remove
+     */
+    public void removeChangeListener(Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
+    private void notifyChange() {
+        changeListeners.forEach(Runnable::run);
     }
 
     private PlayerColor firstFreeColor() {

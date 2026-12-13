@@ -9,8 +9,8 @@ dependencies {
     implementation(project(":protocol"))
     implementation(project(":core"))
     implementation(libs.javalin)
-    runtimeOnly(libs.logback.classic)
-    testImplementation(libs.logback.classic)
+    // Compile-Abhängigkeit, weil der eigene Appender für das Serverfenster Logback-Klassen erweitert (4.3).
+    implementation(libs.logback.classic)
 }
 
 // Projektversion aus gradle.properties als serverVersion in SERVER_INFO (A-46).
@@ -25,17 +25,19 @@ tasks.processResources {
 
 javafx {
     version = libs.versions.javafx.get()
-    modules("javafx.controls")
+    modules("javafx.controls", "javafx.fxml")
 }
 
 application {
     mainClass = "edu.mci.labyrinth.server.ServerApp"
 }
 
-// Startklasse und JavaFX-Fenster werden nicht gemessen (Testplan 5.2).
+// Startklasse, JavaFX-Fenster und FXML-Controller werden nicht gemessen (Testplan 5.2).
+// Die Logik dahinter (ViewModels, Konfiguration) liegt in eigenen Klassen und wird getestet.
 val coverageExcludes = listOf(
     "edu/mci/labyrinth/server/ServerApp*",
     "edu/mci/labyrinth/server/ServerWindow*",
+    "edu/mci/labyrinth/server/ui/*Controller*",
 )
 
 tasks.withType<JacocoReportBase>().configureEach {
