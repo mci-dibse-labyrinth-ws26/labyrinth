@@ -41,10 +41,13 @@ public final class LabyrinthServer {
 
     private final Javalin javalin;
     private final Runnable onStop;
+    private final ConnectionHandler handler;
 
-    private LabyrinthServer(Javalin javalin, Runnable onStop) {
+    private LabyrinthServer(Javalin javalin, Runnable onStop,
+                            ConnectionHandler handler) {
         this.javalin = javalin;
         this.onStop = onStop;
+        this.handler = handler;
     }
 
     /**
@@ -97,7 +100,7 @@ public final class LabyrinthServer {
             });
         });
         javalin.start(port);
-        return new LabyrinthServer(javalin, onStop);
+        return new LabyrinthServer(javalin, onStop, handler);
     }
 
     /**
@@ -107,6 +110,15 @@ public final class LabyrinthServer {
      */
     public int port() {
         return javalin.port();
+    }
+
+    /**
+     * Starts a game on behalf of the local server operator (F-206, A-20).
+     *
+     * @return true if the game was started successfully
+     */
+    public boolean startGame() {
+        return handler.startGameFromServer();
     }
 
     /**
