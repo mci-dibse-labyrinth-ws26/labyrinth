@@ -26,6 +26,15 @@ public record GameConfig(int rows, int cols, int playerCount, int treasuresPerPl
     /** Largest number of players for a game. */
     public static final int MAX_PLAYERS = 4;
 
+    /** Minimum duration of a time-limited game in seconds. */
+    public static final int MIN_GAME_DURATION = 300;
+
+    /** Maximum duration of a time-limited game in seconds. */
+    public static final int MAX_GAME_DURATION = 7200;
+
+    /** Maximum bonus spawn interval in rounds. */
+    public static final int MAX_BONUS_SPAWN_INTERVAL = 10;
+
     /** Largest number of treasures in a game, one per treasure symbol (A-04). */
     public static final int MAX_TREASURES = Treasure.NAMES.size();
 

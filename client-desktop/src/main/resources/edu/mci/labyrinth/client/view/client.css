@@ -1,0 +1,119 @@
+/* Shared stylesheet of the desktop client: dark theme with own colors (2.4). */
+
+.root {
+    -fx-font-size: 14px;
+    -fx-base: #2b313c;
+    -fx-background: #1f242d;
+    -fx-control-inner-background: #232933;
+    -fx-control-inner-background-alt: #272d38;
+    -fx-accent: #3a78d6;
+    -fx-focus-color: #e3b341;
+    -fx-faint-focus-color: transparent;
+}
+
+.screen {
+    -fx-background-color: #1f242d;
+    -fx-padding: 28;
+}
+
+.game-screen {
+    -fx-padding: 12;
+}
+
+.header {
+    -fx-spacing: 2;
+}
+
+.title {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #eceff4;
+}
+
+.subtitle {
+    -fx-font-size: 16px;
+    -fx-text-fill: #aeb7c6;
+}
+
+.card {
+    -fx-background-color: #2b313c;
+    -fx-background-radius: 8;
+    -fx-padding: 18;
+    -fx-spacing: 10;
+}
+
+.card.compact {
+    -fx-padding: 10 12;
+    -fx-spacing: 6;
+}
+
+.sidebar {
+    -fx-spacing: 10;
+}
+
+.section {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #eceff4;
+}
+
+.hint,
+.tag {
+    -fx-text-fill: #aeb7c6;
+}
+
+.tag {
+    -fx-font-size: 12px;
+}
+
+.error {
+    -fx-text-fill: #ff8a80;
+}
+
+.button-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 12;
+}
+
+.centered-row {
+    -fx-alignment: center-left;
+}
+
+.button {
+    -fx-background-radius: 6;
+    -fx-padding: 7 16;
+}
+
+.button:default {
+    -fx-base: #3a78d6;
+}
+
+.treasure-badge {
+    -fx-background-color: #e3b341;
+    -fx-background-radius: 16;
+    -fx-text-fill: #3d2e05;
+    -fx-font-weight: bold;
+    -fx-padding: 4 9;
+}
+
+.target-name {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #eceff4;
+}
+
+.time {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #eceff4;
+}
+
+.board-area {
+    -fx-background-color: #181c23;
+    -fx-background-radius: 8;
+    -fx-padding: 8;
+}
+
+.player-cell {
+    -fx-alignment: center-left;
+}

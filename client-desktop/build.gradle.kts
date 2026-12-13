@@ -12,7 +12,7 @@ dependencies {
 
 javafx {
     version = libs.versions.javafx.get()
-    modules("javafx.controls")
+    modules("javafx.controls", "javafx.fxml")
 }
 
 application {
