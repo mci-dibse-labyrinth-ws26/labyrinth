@@ -44,11 +44,12 @@
                     </columns>
                 </TableView>
                 <HBox spacing="12" styleClass="button-row">
-                    <Button fx:id="refreshButton" text="Aktualisieren" onAction="#refresh"/>
+                    <Button fx:id="refreshButton" text="Aktualisieren" onAction="#refresh"
+                            minWidth="-Infinity"/>
                     <Label fx:id="statusLabel" styleClass="hint"/>
                     <Region HBox.hgrow="ALWAYS"/>
                     <Button fx:id="connectSelectedButton" text="Verbinden" defaultButton="true"
-                            onAction="#connectToSelected"/>
+                            onAction="#connectToSelected" minWidth="-Infinity"/>
                 </HBox>
             </VBox>
             <VBox styleClass="card" prefWidth="320" minWidth="280">

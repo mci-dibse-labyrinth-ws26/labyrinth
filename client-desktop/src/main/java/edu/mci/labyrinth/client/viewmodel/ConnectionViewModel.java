@@ -199,7 +199,7 @@ public final class ConnectionViewModel {
                 result = ServerListResult.unreachable();
             }
             ServerListResult answer = result;
-            uiThread.execute(() -> show(refresh, url, answer));
+            uiThread.execute(() -> show(refresh, answer));
         });
     }
 
@@ -221,7 +221,7 @@ public final class ConnectionViewModel {
         directServer().ifPresent(this::open);
     }
 
-    private void show(int refresh, String url, ServerListResult result) {
+    private void show(int refresh, ServerListResult result) {
         if (refresh != refreshCount) {
             return;
         }
@@ -229,8 +229,8 @@ public final class ConnectionViewModel {
         servers.setAll(result.servers());
         selectedServer.set(null);
         if (!result.reachable()) {
-            statusMessage.set("Verzeichnis " + url + " nicht erreichbar. Direkt verbinden ist "
-                    + "weiterhin möglich.");
+            statusMessage.set("Verzeichnis nicht erreichbar. Direkt verbinden ist weiterhin "
+                    + "möglich.");
         } else if (servers.isEmpty()) {
             statusMessage.set("Keine Server gefunden. Direkt verbinden ist weiterhin möglich.");
         } else {

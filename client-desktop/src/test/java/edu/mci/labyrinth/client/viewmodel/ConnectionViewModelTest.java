@@ -77,8 +77,8 @@ class ConnectionViewModelTest {
         viewModel.refresh();
 
         assertTrue(viewModel.servers().isEmpty());
-        assertEquals("Verzeichnis http://localhost:8080 nicht erreichbar. Direkt verbinden ist "
-                + "weiterhin möglich.", viewModel.statusMessageProperty().get());
+        assertEquals("Verzeichnis nicht erreichbar. Direkt verbinden ist weiterhin möglich.",
+                viewModel.statusMessageProperty().get());
     }
 
     @Test
