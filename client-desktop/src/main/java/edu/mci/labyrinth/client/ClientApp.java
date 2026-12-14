@@ -6,7 +6,10 @@ import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
 import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.client.net.WebSocketConnector;
+import edu.mci.labyrinth.client.settings.ClientSettings;
+import edu.mci.labyrinth.client.settings.ClientSettingsStore;
 import edu.mci.labyrinth.client.view.ScreenLoader;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
@@ -25,7 +28,9 @@ import javafx.stage.Stage;
  *
  * <p>The server list comes from the shared directory. Its address can be set on the command
  * line with {@code --directory=http://host:port} and changed on the connection screen (F-105);
- * without it {@value DirectoryServerList#DEFAULT_URL} is used.
+ * without it the address of the last start or {@value DirectoryServerList#DEFAULT_URL} is
+ * used. Directory address and last user name are kept in {@code client.properties}
+ * (Pflichtenheft 12.4).
  *
  * <p>The game server is reached over WebSocket; all its events are handled on the JavaFX
  * thread. Closing the window leaves the server with {@code DISCONNECT}.
@@ -43,6 +48,8 @@ public class ClientApp extends Application {
 
     /** How long the directory may take to accept the connection. */
     static final Duration DIRECTORY_CONNECT_TIMEOUT = Duration.ofSeconds(3);
+
+    private static final System.Logger LOG = System.getLogger(ClientApp.class.getName());
 
     private GameServerClient client;
     private ExecutorService background;
@@ -67,7 +74,13 @@ public class ClientApp extends Application {
     public void start(Stage stage) {
         Navigator navigator = new Navigator(Screen.CONNECTION);
         ClientSession session = new ClientSession();
-        session.directoryUrlProperty().set(directoryUrl(getParameters().getNamed()));
+        ClientSettingsStore store = ClientSettingsStore.inWorkingDirectory();
+        ClientSettings saved = load(store);
+        session.directoryUrlProperty().set(
+                directoryUrl(getParameters().getNamed(), saved.directoryUrl()));
+        session.usernameProperty().set(saved.username());
+        session.directoryUrlProperty().addListener(obs -> save(store, session));
+        session.usernameProperty().addListener(obs -> save(store, session));
         HttpClient http = HttpClient.newBuilder()
                 .connectTimeout(DIRECTORY_CONNECT_TIMEOUT)
                 .build();
@@ -112,11 +125,47 @@ public class ClientApp extends Application {
      * @return the value of {@code --directory}, or the default address if it is missing or blank
      */
     static String directoryUrl(Map<String, String> namedOptions) {
+        return directoryUrl(namedOptions, "");
+    }
+
+    /**
+     * Chooses the directory address: the command line first, then the saved address, then the
+     * default (F-105, Pflichtenheft 12.4).
+     *
+     * @param namedOptions options given as {@code --name=value}
+     * @param savedUrl address saved at the last start, may be empty
+     * @return the address to start with
+     */
+    static String directoryUrl(Map<String, String> namedOptions, String savedUrl) {
         String url = namedOptions.get(DIRECTORY_OPTION);
-        if (url == null || url.isBlank()) {
-            return DirectoryServerList.DEFAULT_URL;
+        if (url != null && !url.isBlank()) {
+            return url.strip();
         }
-        return url.strip();
+        if (savedUrl != null && !savedUrl.isBlank()) {
+            return savedUrl.strip();
+        }
+        return DirectoryServerList.DEFAULT_URL;
+    }
+
+    private static ClientSettings load(ClientSettingsStore store) {
+        try {
+            return store.load();
+        } catch (UncheckedIOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Cannot read {0}: {1}", store.file(),
+                    e.getMessage());
+            return ClientSettings.EMPTY;
+        }
+    }
+
+    private static void save(ClientSettingsStore store, ClientSession session) {
+        try {
+            store.save(new ClientSettings(session.directoryUrlProperty().get(),
+                    session.usernameProperty().get()));
+        } catch (UncheckedIOException e) {
+            // The client works without the file; only the values of the next start are lost.
+            LOG.log(System.Logger.Level.WARNING, "Cannot save {0}: {1}", store.file(),
+                    e.getMessage());
+        }
     }
 
     static String windowTitle(Screen screen) {

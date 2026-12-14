@@ -31,6 +31,21 @@ class ClientAppTest {
 
     @Test
     @Tag("F-105")
+    void prefersTheCommandLineOverTheSavedAddress() {
+        assertEquals("http://10.0.0.1:8080", ClientApp.directoryUrl(
+                Map.of("directory", "http://10.0.0.1:8080"), "http://saved:8080"));
+    }
+
+    @Test
+    @Tag("F-105")
+    void startsWithTheSavedAddress() {
+        assertEquals("http://saved:8080", ClientApp.directoryUrl(Map.of(), " http://saved:8080 "));
+        assertEquals(DirectoryServerList.DEFAULT_URL, ClientApp.directoryUrl(Map.of(), ""));
+        assertEquals(DirectoryServerList.DEFAULT_URL, ClientApp.directoryUrl(Map.of(), null));
+    }
+
+    @Test
+    @Tag("F-105")
     void usesDefaultDirectoryAddress() {
         assertEquals(DirectoryServerList.DEFAULT_URL, ClientApp.directoryUrl(Map.of()));
         assertEquals(DirectoryServerList.DEFAULT_URL,
