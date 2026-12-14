@@ -231,6 +231,8 @@ public final class GameViewModel {
     private String sentInPhase;
     /** Bonus phase that was skipped last, so it is skipped only once. */
     private String skippedBonusPhase;
+    /** Move phase whose move was already named, by a found treasure before the next state. */
+    private String namedMove;
 
     private final Consumer<Message> messageListener = this::onMessage;
     private final ChangeListener<GameServerClient.State> stateListener =
@@ -783,6 +785,7 @@ public final class GameViewModel {
             updateInput();
         } else if (message instanceof TreasureFoundMessage found) {
             String id = found.data().playerId();
+            nameMoveToTreasure(id, found.data().treasureId());
             addEvent(GameEventTexts.treasureFound(nameOf(id), isOwn(id),
                     found.data().treasureName()));
         } else if (message instanceof TimeoutWarningMessage warning) {
@@ -868,7 +871,8 @@ public final class GameViewModel {
                 && after.board().lastPush() != null) {
             addEvent(GameEventTexts.pushed(nameOf(id), isOwn(id),
                     GameStateMapper.push(after.board().lastPush())));
-        } else if (was.turnState() != TurnState.WAITING_FOR_PUSH && isNewTurn(before, after)) {
+        } else if (was.turnState() != TurnState.WAITING_FOR_PUSH && isNewTurn(before, after)
+                && !phaseKey(before).equals(namedMove)) {
             Position from = positionOf(before, id);
             Position to = positionOf(after, id);
             if (from == null || to == null) {
@@ -877,6 +881,36 @@ public final class GameViewModel {
             addEvent(from.equals(to) ? GameEventTexts.stayed(nameOf(id), isOwn(id))
                     : GameEventTexts.moved(nameOf(id), isOwn(id), to));
         }
+    }
+
+    /**
+     * Names the move that led to a found treasure before the treasure itself: the server sends
+     * {@code TREASURE_FOUND} before the state after the move, and the treasure lies on the field
+     * the figure moved to (A-13).
+     */
+    private void nameMoveToTreasure(String playerId, int treasureId) {
+        if (lastState == null || serverBoard == null
+                || !playerId.equals(lastState.currentTurnInfo().activePlayerId())
+                || lastState.currentTurnInfo().turnState() == TurnState.WAITING_FOR_PUSH) {
+            return;
+        }
+        Position from = positionOf(lastState, playerId);
+        Position to = null;
+        Tile[][] tiles = serverBoard.tiles();
+        for (int row = 0; row < tiles.length; row++) {
+            for (int col = 0; col < tiles[row].length; col++) {
+                Treasure treasure = tiles[row][col].treasure();
+                if (treasure != null && treasure.id() == treasureId) {
+                    to = new Position(row, col);
+                }
+            }
+        }
+        if (from == null || to == null) {
+            return;
+        }
+        addEvent(from.equals(to) ? GameEventTexts.stayed(nameOf(playerId), isOwn(playerId))
+                : GameEventTexts.moved(nameOf(playerId), isOwn(playerId), to));
+        namedMove = phaseKey(lastState);
     }
 
     private static Position positionOf(GameStateUpdateMessage.Data state, String playerId) {

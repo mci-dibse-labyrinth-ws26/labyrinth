@@ -11,6 +11,7 @@ import edu.mci.labyrinth.core.Direction;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
+import edu.mci.labyrinth.core.Treasure;
 import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
@@ -40,6 +41,18 @@ class GameViewModelEventsTest {
         game.positions.put(PlayerColor.BLUE, new Position(1, 2));
         viewModel = game.viewModel();
         game.send(ANNA_ID, TurnState.WAITING_FOR_PUSH);
+    }
+
+    /** Returns the first field of the board with a treasure. */
+    private Position treasureField() {
+        for (int row = 0; row < game.board.rows(); row++) {
+            for (int col = 0; col < game.board.cols(); col++) {
+                if (game.board.tileAt(new Position(row, col)).treasure() != null) {
+                    return new Position(row, col);
+                }
+            }
+        }
+        throw new IllegalStateException("No treasure on the board");
     }
 
     private String last() {
@@ -113,6 +126,25 @@ class GameViewModelEventsTest {
 
         game.server.sendNextTreasure(null, null, 0);
         assertEquals("Alle Schätze gefunden. Zurück zu deiner Startecke!", last());
+    }
+
+    @Test
+    void namesTheMoveBeforeTheTreasureFoundWithIt() {
+        game.push(new Push(3, Direction.RIGHT), 0);
+        game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
+        Position field = treasureField();
+        Treasure treasure = game.board.tileAt(field).treasure();
+
+        game.server.deliver(new TreasureFoundMessage(new TreasureFoundMessage.Data(ANNA_ID,
+                treasure.id(), treasure.name(), 10)));
+        game.positions.put(PlayerColor.BLUE, field);
+        game.clock.advance(Duration.ofSeconds(4));
+        game.nextTurn(JULIA_ID);
+
+        List<String> events = viewModel.events();
+        assertEquals(List.of(GameEventTexts.moved("Anna", false, field),
+                "Anna hat einen Schatz gefunden: " + treasure.name() + ".", "Du bist am Zug."),
+                events.subList(events.size() - 3, events.size()));
     }
 
     @Test
