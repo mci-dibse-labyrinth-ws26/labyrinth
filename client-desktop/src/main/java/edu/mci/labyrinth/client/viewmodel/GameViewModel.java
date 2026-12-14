@@ -189,6 +189,18 @@ public final class GameViewModel {
     private final ReadOnlyBooleanWrapper canPush = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper canPass = new ReadOnlyBooleanWrapper();
     private final ObservableSet<Position> reachablePositions = FXCollections.observableSet();
+    // One read-only view each: such a view listens to its map only weakly, so it has to live
+    // as long as the view model for listeners of the view to keep working.
+    private final ObservableMap<PlayerColor, Position> readOnlyFigures =
+            FXCollections.unmodifiableObservableMap(figurePositions);
+    private final ObservableMap<PlayerColor, Position> readOnlyHomes =
+            FXCollections.unmodifiableObservableMap(homePositions);
+    private final ObservableMap<PlayerColor, Integer> readOnlyTreasures =
+            FXCollections.unmodifiableObservableMap(remainingTreasures);
+    private final ObservableMap<PlayerColor, List<BonusType>> readOnlyBonuses =
+            FXCollections.unmodifiableObservableMap(bonusInventory);
+    private final ObservableSet<Position> readOnlyReachable =
+            FXCollections.unmodifiableObservableSet(reachablePositions);
     private final ReadOnlyStringWrapper statusText =
             new ReadOnlyStringWrapper(WAITING_FOR_STATE_TEXT);
     private final ReadOnlyObjectWrapper<PlayerColor> ownColor = new ReadOnlyObjectWrapper<>();
@@ -317,7 +329,7 @@ public final class GameViewModel {
      * @return unmodifiable observable map from player color to position
      */
     public ObservableMap<PlayerColor, Position> figurePositions() {
-        return FXCollections.unmodifiableObservableMap(figurePositions);
+        return readOnlyFigures;
     }
 
     /**
@@ -326,7 +338,7 @@ public final class GameViewModel {
      * @return unmodifiable observable map from player color to start corner
      */
     public ObservableMap<PlayerColor, Position> homePositions() {
-        return FXCollections.unmodifiableObservableMap(homePositions);
+        return readOnlyHomes;
     }
 
     /**
@@ -335,7 +347,7 @@ public final class GameViewModel {
      * @return unmodifiable observable map from player color to number of treasures
      */
     public ObservableMap<PlayerColor, Integer> remainingTreasures() {
-        return FXCollections.unmodifiableObservableMap(remainingTreasures);
+        return readOnlyTreasures;
     }
 
     /**
@@ -344,7 +356,7 @@ public final class GameViewModel {
      * @return unmodifiable observable map from player color to bonuses, empty lists included
      */
     public ObservableMap<PlayerColor, List<BonusType>> bonusInventory() {
-        return FXCollections.unmodifiableObservableMap(bonusInventory);
+        return readOnlyBonuses;
     }
 
     /**
@@ -439,7 +451,7 @@ public final class GameViewModel {
      * @return unmodifiable observable set of fields
      */
     public ObservableSet<Position> reachablePositions() {
-        return FXCollections.unmodifiableObservableSet(reachablePositions);
+        return readOnlyReachable;
     }
 
     /**

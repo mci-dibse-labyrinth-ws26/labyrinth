@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,7 +31,10 @@ import edu.mci.labyrinth.protocol.model.GamePlayer;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import javafx.collections.MapChangeListener;
+import javafx.collections.SetChangeListener;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -108,6 +112,24 @@ class GameViewModelTest {
         assertEquals(1, viewModel.remainingTreasures().get(PlayerColor.BLUE));
         assertEquals(List.of(), viewModel.bonusInventory().get(PlayerColor.RED));
         assertEquals(List.of(BonusType.BEAM), viewModel.bonusInventory().get(PlayerColor.BLUE));
+    }
+
+    @Test
+    void keepsNotifyingListenersOfItsReadOnlyViews() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        List<Object> changes = new ArrayList<>();
+        viewModel.remainingTreasures().addListener(
+                (MapChangeListener<PlayerColor, Integer>) changes::add);
+        viewModel.reachablePositions().addListener(
+                (SetChangeListener<Position>) changes::add);
+        System.gc();
+
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        viewModel.selectInsertion(new Push(1, Direction.RIGHT));
+
+        assertSame(viewModel.figurePositions(), viewModel.figurePositions());
+        assertTrue(changes.size() >= 2, changes.toString());
     }
 
     @Test
