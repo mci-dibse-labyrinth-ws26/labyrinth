@@ -15,6 +15,7 @@ import edu.mci.labyrinth.client.model.GameStateMapper;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.ErrorTexts;
 import edu.mci.labyrinth.client.net.FakeGameServer;
 import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Direction;
@@ -344,6 +345,30 @@ class GameViewModelTest {
     }
 
     @Test
+    @Tag("F-308")
+    void endsTheInputWhenTheConnectionIsLost() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        viewModel.selectInsertion(new Push(1, Direction.RIGHT));
+        assertTrue(viewModel.connectedProperty().get());
+
+        game.server.closeByServer();
+
+        assertFalse(viewModel.connectedProperty().get());
+        assertEquals(GameViewModel.Phase.WAITING, viewModel.phaseProperty().get());
+        assertNull(viewModel.selectedPushProperty().get());
+        assertFalse(viewModel.canRotateProperty().get());
+        assertEquals(game.board, viewModel.boardProperty().get());
+        assertEquals(ErrorTexts.CONNECTION_LOST, viewModel.errorMessageProperty().get());
+        assertEquals(ErrorTexts.CONNECTION_LOST, viewModel.statusTextProperty().get());
+        assertEquals(ErrorTexts.CONNECTION_LOST, last(viewModel.events()));
+
+        viewModel.leave();
+        assertEquals(Screen.CONNECTION, game.navigator.currentScreen());
+    }
+
+    @Test
     void stopsReactingAfterDispose() {
         game.start();
         GameViewModel viewModel = game.viewModel();
@@ -351,8 +376,10 @@ class GameViewModelTest {
 
         viewModel.dispose();
         game.send(ANNA_ID, TurnState.WAITING_FOR_PUSH);
+        game.server.closeByServer();
 
         assertEquals(PlayerColor.RED, viewModel.currentPlayerProperty().get());
+        assertTrue(viewModel.connectedProperty().get());
     }
 
     @Test

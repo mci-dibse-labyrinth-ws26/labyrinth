@@ -58,6 +58,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.ObservableMap;
@@ -93,7 +94,8 @@ import javafx.collections.ObservableSet;
  * between two game states. A rejected command is shown as message until the next action.
  *
  * <p>With {@code GAME_OVER} the input ends and the ranking with the key figures of every player
- * is shown (F-310).
+ * is shown (F-310). If the connection to the server breaks, the last state stays visible, the
+ * input ends and the loss is reported (F-308).
  */
 public final class GameViewModel {
 
@@ -201,6 +203,7 @@ public final class GameViewModel {
     private final ObservableList<String> events = FXCollections.observableArrayList();
     private final ReadOnlyStringWrapper errorMessage = new ReadOnlyStringWrapper("");
     private final ReadOnlyBooleanWrapper gameOver = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper connected = new ReadOnlyBooleanWrapper();
     private final ReadOnlyStringWrapper resultText = new ReadOnlyStringWrapper("");
     private final ObservableList<RankingRow> ranking = FXCollections.observableArrayList();
 
@@ -230,6 +233,8 @@ public final class GameViewModel {
     private String skippedBonusPhase;
 
     private final Consumer<Message> messageListener = this::onMessage;
+    private final ChangeListener<GameServerClient.State> stateListener =
+            (obs, old, state) -> onConnectionChanged(state);
 
     /**
      * Creates the view model for the game the client has joined and shows the state it has
@@ -255,6 +260,7 @@ public final class GameViewModel {
         rows = start.rows();
         cols = start.cols();
         insertionPoints = insertionPoints(rows, cols);
+        connected.set(client.stateProperty().get() == GameServerClient.State.IN_GAME);
         if (client.loginProperty().get() != null) {
             ownColor.set(GameStateMapper.color(client.loginProperty().get().playerColor()));
         }
@@ -280,7 +286,9 @@ public final class GameViewModel {
             showResult(client.gameOverProperty().get());
         }
         refreshTimes();
+        updateInput();
         client.addMessageListener(messageListener);
+        client.stateProperty().addListener(stateListener);
     }
 
     /**
@@ -535,6 +543,15 @@ public final class GameViewModel {
     }
 
     /**
+     * Returns whether the client is still connected to the game server.
+     *
+     * @return read-only property, {@code false} once the connection is lost
+     */
+    public ReadOnlyBooleanProperty connectedProperty() {
+        return connected.getReadOnlyProperty();
+    }
+
+    /**
      * Returns whether the game is over ({@code GAME_OVER}).
      *
      * @return read-only property, {@code true} once the ranking is known
@@ -681,6 +698,7 @@ public final class GameViewModel {
      */
     public void dispose() {
         client.removeMessageListener(messageListener);
+        client.stateProperty().removeListener(stateListener);
     }
 
     /**
@@ -781,6 +799,28 @@ public final class GameViewModel {
         } else {
             showBonusEvent(message);
         }
+    }
+
+    /** Ends the input once the connection is lost; the last state stays visible. */
+    private void onConnectionChanged(GameServerClient.State state) {
+        boolean now = state == GameServerClient.State.IN_GAME;
+        if (connected.get() && !now) {
+            connected.set(false);
+            errorMessage.set(ErrorTexts.CONNECTION_LOST);
+            addEvent(ErrorTexts.CONNECTION_LOST);
+            sentInPhase = null;
+            waitingForServer.set(false);
+            selectedPush.set(null);
+            turnEnd = null;
+            if (!gameOver.get()) {
+                phase.set(Phase.WAITING);
+            }
+            refreshTimes();
+            showBoard();
+            reachablePositions.clear();
+            updateInput();
+        }
+        connected.set(now);
     }
 
     private void showPlayerUpdate(PlayerUpdatedMessage.Data update) {
@@ -1076,6 +1116,9 @@ public final class GameViewModel {
     private String status() {
         if (gameOver.get()) {
             return GAME_OVER_TEXT;
+        }
+        if (!connected.get()) {
+            return ErrorTexts.CONNECTION_LOST;
         }
         if (lastState == null) {
             return WAITING_FOR_STATE_TEXT;
