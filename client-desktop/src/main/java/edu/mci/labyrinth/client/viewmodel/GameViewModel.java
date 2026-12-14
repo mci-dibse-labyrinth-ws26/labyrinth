@@ -9,16 +9,22 @@ import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Direction;
+import edu.mci.labyrinth.core.PathFinder;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
+import edu.mci.labyrinth.core.PushResult;
 import edu.mci.labyrinth.core.Tile;
+import edu.mci.labyrinth.core.TilePusher;
 import edu.mci.labyrinth.core.Treasure;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
+import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
+import edu.mci.labyrinth.protocol.model.TurnState;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -26,9 +32,11 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -42,10 +50,12 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.ObservableMap;
+import javafx.collections.ObservableSet;
 
 /**
  * View model of the game view: board, spare tile, figures, start corners, players with their
- * remaining treasures and bonuses, own target, times and events (F-305, UC-06).
+ * remaining treasures and bonuses, own target, times and events (F-305), and the input of the
+ * own turn (F-306, UC-06).
  *
  * <p>The state comes from the game server: every {@code GAME_STATE_UPDATE} replaces it
  * completely (Pflichtenheft 9.1), the own target comes with {@code NEXT_TREASURE}. The board is
@@ -53,8 +63,27 @@ import javafx.collections.ObservableMap;
  * any other board. Remaining times are computed from {@code turnEndTime} and
  * {@code gameEndTime}, corrected by the difference between the clocks of server and client
  * (A-39); the view calls {@link #refreshTimes()} once a second.
+ *
+ * <p>In the push phase of the own turn the player turns the spare tile and chooses an insertion
+ * point; the core computes the board after the push as preview, including the fields the own
+ * figure could reach then (M-10). The insertion point blocked by the last push ({@code lastPush},
+ * A-08) cannot be chosen. Confirming sends {@code PUSH_TILE}; the server decides and answers with
+ * a new state or an error.
  */
 public final class GameViewModel {
+
+    /** What the own player can do at the moment. */
+    public enum Phase {
+
+        /** Another player is on the move, or the client waits for the server. */
+        WAITING,
+
+        /** The own player turns the spare tile and pushes it in. */
+        PUSH,
+
+        /** The own player moves the figure or stays. */
+        MOVE
+    }
 
     /**
      * Remaining time from which a game counts as unlimited: the standard sends start plus
@@ -70,6 +99,20 @@ public final class GameViewModel {
 
     /** Shown as own target once all treasures are found (A-14). */
     static final String HOME_TARGET_TEXT = "Zurück zur Startecke";
+
+    /** Shown while the client waits for the first game state. */
+    static final String WAITING_FOR_STATE_TEXT = "Warte auf den Spielstand des Servers …";
+
+    /** Shown in the own push phase before an insertion point is chosen. */
+    static final String CHOOSE_PUSH_TEXT =
+            "Du bist am Zug: Schiebegang drehen und einen Einschubpfeil wählen.";
+
+    /** Shown in the own push phase while the preview of a push is shown. */
+    static final String CONFIRM_PUSH_TEXT =
+            "Vorschau: mit „Einschieben“ bestätigen oder einen anderen Pfeil wählen.";
+
+    /** Shown after a command was sent until the server answers. */
+    static final String WAITING_FOR_SERVER_TEXT = "Warte auf den Server …";
 
     /** Shown when the server sends a game state the client cannot draw. */
     static final String UNREADABLE_STATE_TEXT =
@@ -98,6 +141,15 @@ public final class GameViewModel {
             FXCollections.observableMap(new EnumMap<>(PlayerColor.class));
     private final ObservableList<PlayerInfo> players = FXCollections.observableArrayList();
     private final ReadOnlyObjectWrapper<PlayerColor> currentPlayer = new ReadOnlyObjectWrapper<>();
+    private final ReadOnlyObjectWrapper<Phase> phase = new ReadOnlyObjectWrapper<>(Phase.WAITING);
+    private final ReadOnlyBooleanWrapper waitingForServer = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyObjectWrapper<Push> selectedPush = new ReadOnlyObjectWrapper<>();
+    private final ReadOnlyObjectWrapper<Push> blockedPush = new ReadOnlyObjectWrapper<>();
+    private final ReadOnlyBooleanWrapper canRotate = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper canPush = new ReadOnlyBooleanWrapper();
+    private final ObservableSet<Position> reachablePositions = FXCollections.observableSet();
+    private final ReadOnlyStringWrapper statusText =
+            new ReadOnlyStringWrapper(WAITING_FOR_STATE_TEXT);
     private final ReadOnlyObjectWrapper<PlayerColor> ownColor = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyObjectWrapper<Treasure> ownTarget = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyStringWrapper ownTargetText =
@@ -114,6 +166,20 @@ public final class GameViewModel {
     private final Instant gameEnd;
     private Instant turnEnd;
     private GameStateUpdateMessage.Data lastState;
+
+    /** Board and figures as the server sent them last; the shown ones may be a preview. */
+    private Board serverBoard;
+    private Map<PlayerColor, Position> serverFigures = Map.of();
+    /** Spare tile as the server sent it last. */
+    private Tile serverSpare;
+    /** Orientation of the spare tile as the server counts it, the base of {@code PUSH_TILE}. */
+    private int serverSpareRotation;
+    /** Quarter turns clockwise the player has added to the spare tile. */
+    private int spareTurns;
+    /** The push the server sent as {@code lastPush}; its opposite is blocked (A-08). */
+    private Push lastPush;
+    /** Turn and phase in which the last command was sent; a new one ends the waiting. */
+    private String sentInPhase;
 
     private final Consumer<Message> messageListener = this::onMessage;
 
@@ -239,6 +305,82 @@ public final class GameViewModel {
     }
 
     /**
+     * Returns what the own player can do at the moment.
+     *
+     * @return read-only property of the phase
+     */
+    public ReadOnlyObjectProperty<Phase> phaseProperty() {
+        return phase.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns whether a command was sent and the answer of the server is still missing. No
+     * further input is taken meanwhile.
+     *
+     * @return read-only property, {@code true} while waiting for the server
+     */
+    public ReadOnlyBooleanProperty waitingForServerProperty() {
+        return waitingForServer.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the insertion point chosen for the preview.
+     *
+     * @return read-only property of the chosen push, {@code null} without choice
+     */
+    public ReadOnlyObjectProperty<Push> selectedPushProperty() {
+        return selectedPush.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the insertion point blocked by the last push: the same row or column from the
+     * other side (A-08, F-305).
+     *
+     * @return read-only property of the blocked push, {@code null} before the first push
+     */
+    public ReadOnlyObjectProperty<Push> blockedPushProperty() {
+        return blockedPush.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns whether the spare tile can be turned now.
+     *
+     * @return read-only property, {@code true} in the own push phase
+     */
+    public ReadOnlyBooleanProperty canRotateProperty() {
+        return canRotate.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns whether the chosen push can be sent now.
+     *
+     * @return read-only property, {@code true} in the own push phase with a chosen insertion
+     *     point
+     */
+    public ReadOnlyBooleanProperty canPushProperty() {
+        return canPush.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the fields to highlight as reachable for the own figure: in the preview of a push
+     * the fields it could reach after the push (M-10).
+     *
+     * @return unmodifiable observable set of fields
+     */
+    public ObservableSet<Position> reachablePositions() {
+        return FXCollections.unmodifiableObservableSet(reachablePositions);
+    }
+
+    /**
+     * Returns what the player should do next, or whose turn it is.
+     *
+     * @return read-only property of the German hint
+     */
+    public ReadOnlyStringProperty statusTextProperty() {
+        return statusText.getReadOnlyProperty();
+    }
+
+    /**
      * Returns the color of the own player.
      *
      * @return read-only property of the own color, {@code null} if unknown
@@ -329,6 +471,53 @@ public final class GameViewModel {
      */
     public List<Push> insertionPoints() {
         return insertionPoints;
+    }
+
+    /**
+     * Turns the spare tile a quarter clockwise (A-07). Only possible in the own push phase.
+     */
+    public void rotateSpareTile() {
+        turnSpareTile(1);
+    }
+
+    /**
+     * Turns the spare tile a quarter counterclockwise. Only possible in the own push phase.
+     */
+    public void rotateSpareTileBack() {
+        turnSpareTile(3);
+    }
+
+    /**
+     * Chooses an insertion point and shows the board after the push as preview (M-10). Only
+     * possible in the own push phase; the insertion point blocked by the last push cannot be
+     * chosen (A-08).
+     *
+     * @param push one of the {@link #insertionPoints()}
+     * @return {@code true} if the insertion point is chosen now
+     */
+    public boolean selectInsertion(Push push) {
+        if (!canRotate.get() || push == null || !insertionPoints.contains(push)
+                || push.equals(blockedPush.get())) {
+            return false;
+        }
+        selectedPush.set(push);
+        showBoard();
+        updateInput();
+        return true;
+    }
+
+    /**
+     * Sends the chosen push with the current orientation of the spare tile ({@code PUSH_TILE},
+     * F-306). Nothing happens without a chosen insertion point or outside the own push phase.
+     */
+    public void confirmPush() {
+        if (!canPush.get()) {
+            return;
+        }
+        int rotation = (serverSpareRotation + spareTurns) % 4;
+        if (client.pushTile(GameStateMapper.command(selectedPush.get(), rotation, rows, cols))) {
+            startWaiting();
+        }
     }
 
     /**
@@ -432,6 +621,11 @@ public final class GameViewModel {
             showState(update.data());
         } else if (message instanceof NextTreasureMessage treasure) {
             showTarget(treasure.data());
+        } else if (message instanceof ErrorMessage) {
+            // The state is unchanged; the player may try again (F-212).
+            sentInPhase = null;
+            waitingForServer.set(false);
+            updateInput();
         }
     }
 
@@ -446,8 +640,23 @@ public final class GameViewModel {
         }
         GameStateUpdateMessage.Data previous = lastState;
         lastState = state;
-        board.set(current);
-        spareTile.set(current.spareTile());
+        CurrentTurnInfo turn = state.currentTurnInfo();
+        if (previous == null || !phaseKey(previous).equals(phaseKey(state))
+                || !previous.board().spareTile().equals(state.board().spareTile())) {
+            selectedPush.set(null);
+            spareTurns = 0;
+        }
+        if (sentInPhase != null && !sentInPhase.equals(phaseKey(state))) {
+            sentInPhase = null;
+            waitingForServer.set(false);
+        }
+        serverBoard = current;
+        serverSpare = current.spareTile();
+        serverSpareRotation = state.board().spareTile().rotation();
+        lastPush = state.board().lastPush() == null
+                ? null : GameStateMapper.push(state.board().lastPush());
+        blockedPush.set(lastPush == null
+                ? null : new Push(lastPush.index(), lastPush.direction().opposite()));
 
         Map<PlayerColor, Position> figures = new EnumMap<>(PlayerColor.class);
         Map<PlayerColor, Position> homes = new EnumMap<>(PlayerColor.class);
@@ -465,25 +674,121 @@ public final class GameViewModel {
                     .map(GameStateMapper::bonus).toList());
             infos.add(new PlayerInfo(player.username(), color, false, player.isAiControlled(),
                     player.isConnected()));
-            if (player.playerId().equals(state.currentTurnInfo().activePlayerId())) {
+            if (player.playerId().equals(turn.activePlayerId())) {
                 active = color;
             }
             if (player.playerId().equals(ownId)) {
                 ownColor.set(color);
             }
         }
-        replace(figurePositions, figures);
+        serverFigures = Map.copyOf(figures);
         replace(homePositions, homes);
         replace(remainingTreasures, treasures);
         replace(bonusInventory, bonuses);
         players.setAll(infos);
         currentPlayer.set(active);
-        turnEnd = parseTime(state.currentTurnInfo().turnEndTime());
+        turnEnd = parseTime(turn.turnEndTime());
         refreshTimes();
+        if (!turn.activePlayerId().equals(ownId)) {
+            phase.set(Phase.WAITING);
+        } else if (turn.turnState() == TurnState.WAITING_FOR_PUSH) {
+            phase.set(Phase.PUSH);
+        } else if (turn.turnState() == TurnState.WAITING_FOR_MOVE) {
+            phase.set(Phase.MOVE);
+        } else {
+            phase.set(Phase.WAITING);
+        }
+        showBoard();
+        updateInput();
 
         if (previous == null || isNewTurn(previous, state)) {
-            events.add(turnText(state.currentTurnInfo().activePlayerId()));
+            events.add(turnText(turn.activePlayerId()));
         }
+    }
+
+    /** Shows the board of the server, or the preview of the chosen push on it. */
+    private void showBoard() {
+        if (serverBoard == null) {
+            return;
+        }
+        Tile spare = shownSpareTile();
+        spareTile.set(spare);
+        Push push = selectedPush.get();
+        if (push == null) {
+            board.set(serverBoard);
+            replace(figurePositions, serverFigures);
+            reachablePositions.clear();
+            return;
+        }
+        try {
+            PushResult preview = TilePusher.pushWithPlayers(serverBoard, serverFigures, push,
+                    spare.rotation(), lastPush);
+            board.set(preview.board());
+            replace(figurePositions, preview.playerPositions());
+            showReachable(preview.board(), preview.playerPositions());
+        } catch (IllegalArgumentException e) {
+            LOG.log(System.Logger.Level.DEBUG, "No preview for {0}: {1}", push, e.getMessage());
+            selectedPush.set(null);
+            board.set(serverBoard);
+            replace(figurePositions, serverFigures);
+            reachablePositions.clear();
+        }
+    }
+
+    /** Marks the fields the own figure reaches on a board; fields of other figures are not. */
+    private void showReachable(Board shown, Map<PlayerColor, Position> figures) {
+        Position own = ownColor.get() == null ? null : figures.get(ownColor.get());
+        if (own == null) {
+            reachablePositions.clear();
+            return;
+        }
+        Set<Position> reachable = new HashSet<>(PathFinder.reachablePositions(shown, own));
+        figures.forEach((color, position) -> {
+            if (color != ownColor.get()) {
+                reachable.remove(position);
+            }
+        });
+        reachablePositions.retainAll(reachable);
+        reachablePositions.addAll(reachable);
+    }
+
+    private Tile shownSpareTile() {
+        return serverSpare.withRotation((serverSpare.rotation() + spareTurns) % 4);
+    }
+
+    private void turnSpareTile(int quarterTurns) {
+        if (!canRotate.get()) {
+            return;
+        }
+        spareTurns = (spareTurns + quarterTurns) % 4;
+        showBoard();
+    }
+
+    private void startWaiting() {
+        sentInPhase = phaseKey(lastState);
+        waitingForServer.set(true);
+        updateInput();
+    }
+
+    /** Updates what the player can do and the hint, after any change of phase or choice. */
+    private void updateInput() {
+        boolean pushing = phase.get() == Phase.PUSH && !waitingForServer.get();
+        canRotate.set(pushing);
+        canPush.set(pushing && selectedPush.get() != null);
+        statusText.set(status());
+    }
+
+    private String status() {
+        if (lastState == null) {
+            return WAITING_FOR_STATE_TEXT;
+        }
+        if (waitingForServer.get()) {
+            return WAITING_FOR_SERVER_TEXT;
+        }
+        return switch (phase.get()) {
+            case PUSH -> selectedPush.get() == null ? CHOOSE_PUSH_TEXT : CONFIRM_PUSH_TEXT;
+            case MOVE, WAITING -> turnText(lastState.currentTurnInfo().activePlayerId());
+        };
     }
 
     private void showSpareTile(GameStartedMessage.Data start) {
@@ -508,6 +813,11 @@ public final class GameViewModel {
             name = known ? Treasure.of(id).name() : UNKNOWN_TARGET_TEXT;
         }
         ownTargetText.set(name);
+    }
+
+    private static String phaseKey(GameStateUpdateMessage.Data state) {
+        CurrentTurnInfo turn = state.currentTurnInfo();
+        return turn.activePlayerId() + "|" + turn.turnEndTime() + "|" + turn.turnState();
     }
 
     private static boolean isNewTurn(GameStateUpdateMessage.Data before,
