@@ -20,9 +20,12 @@ import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
+import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
+import edu.mci.labyrinth.protocol.model.Tile;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,8 @@ class LobbyViewModelTest {
             player("p1", "Julia", edu.mci.labyrinth.protocol.model.PlayerColor.RED, true);
     private static final LobbyPlayer ANNA =
             player("p2", "Anna", edu.mci.labyrinth.protocol.model.PlayerColor.BLUE, false);
+    private static final Tile SPARE = new Tile(List.of(Direction.UP, Direction.DOWN), 0, null,
+            null, false);
 
     private final Navigator navigator = new Navigator(Screen.CONNECTION);
     private final ClientSession session = new ClientSession();
@@ -198,7 +203,8 @@ class LobbyViewModelTest {
         assertEquals(11, setup.board().cols());
         assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE), setup.players());
         assertEquals(4, setup.treasureDecks().get(PlayerColor.RED).size());
-        assertTrue(session.gameDurationSecondsProperty().get() > 0);
+        int secondsLeft = session.gameDurationSecondsProperty().get();
+        assertTrue(secondsLeft > 1700 && secondsLeft <= 1800, String.valueOf(secondsLeft));
         assertEquals(Screen.GAME, navigator.currentScreen());
     }
 
@@ -289,9 +295,32 @@ class LobbyViewModelTest {
     void computesTheRemainingGameTime() {
         Instant now = Instant.parse("2026-12-14T10:00:00Z");
 
-        assertEquals(1800, LobbyViewModel.secondsUntil("2026-12-14T10:30:00Z", now, 60));
-        assertEquals(60, LobbyViewModel.secondsUntil("2026-12-14T09:30:00Z", now, 60));
-        assertEquals(60, LobbyViewModel.secondsUntil("tomorrow", now, 60));
-        assertEquals(60, LobbyViewModel.secondsUntil(null, now, 60));
+        assertEquals(1800, LobbyViewModel.secondsUntil("2026-12-14T10:30:00Z", now));
+        assertEquals(23 * 3600, LobbyViewModel.secondsUntil("2026-12-15T09:00:00Z", now));
+        assertEquals(0, LobbyViewModel.secondsUntil("2026-12-14T09:30:00Z", now));
+        assertEquals(0, LobbyViewModel.secondsUntil("tomorrow", now));
+        assertEquals(0, LobbyViewModel.secondsUntil(null, now));
+    }
+
+    @Test
+    @Tag("F-223")
+    void treatsTheEndOfAnUnlimitedGameAsUnlimited() {
+        Instant now = Instant.parse("2026-12-14T10:00:00Z");
+
+        // Standard 4.0.0: start plus 24 hours, arriving a few seconds late.
+        assertEquals(0, LobbyViewModel.secondsUntil("2026-12-15T09:59:55Z", now));
+        // Our server: a time far in the future.
+        assertEquals(0, LobbyViewModel.secondsUntil("9999-12-31T23:59:59Z", now));
+    }
+
+    @Test
+    void showsAnUnlimitedGameOfTheServerAsUnlimited() {
+        lobbyWith(true, asAdmin(ANNA), notAdmin(JULIA));
+
+        server.deliver(new GameStartedMessage(new GameStartedMessage.Data(7, 7,
+                "9999-12-31T23:59:59Z", SPARE)));
+
+        assertEquals(0, session.gameDurationSecondsProperty().get());
+        assertEquals(Screen.GAME, navigator.currentScreen());
     }
 }

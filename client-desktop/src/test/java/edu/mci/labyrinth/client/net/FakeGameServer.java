@@ -12,6 +12,7 @@ import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.protocol.model.Tile;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -114,8 +115,8 @@ public final class FakeGameServer implements ServerConnector, ServerConnection {
 
     public void startGame(int rows, int cols) {
         Tile spare = new Tile(List.of(Direction.UP, Direction.DOWN), 0, null, null, false);
-        deliver(new GameStartedMessage(new GameStartedMessage.Data(
-                rows, cols, "2026-12-14T10:30:00Z", spare)));
+        String end = Instant.now().plusSeconds(1800).toString();
+        deliver(new GameStartedMessage(new GameStartedMessage.Data(rows, cols, end, spare)));
     }
 
     public void closeByServer() {

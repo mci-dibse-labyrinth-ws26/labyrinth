@@ -52,6 +52,12 @@ public final class LobbyViewModel {
     /** Bonus interval in rounds used until the admin chooses another one (Pflichtenheft 6.6). */
     public static final int DEFAULT_BONUS_SPAWN_INTERVAL = 3;
 
+    /**
+     * Remaining time from which a game counts as unlimited: the standard sends start plus
+     * 24 hours for a game without time limit; one minute allows for the delay of the message.
+     */
+    static final Duration UNLIMITED_GAME = Duration.ofHours(24).minusMinutes(1);
+
     /** Shown when the configuration is rejected before it is sent. */
     static final String INVALID_CONFIG_TEXT = "Diese Konfiguration ist nicht zulässig. Bitte "
             + "Spielfeldgröße und Schätze je Spieler prüfen.";
@@ -277,21 +283,26 @@ public final class LobbyViewModel {
     /**
      * Returns the seconds from now until the end of the game sent with {@code GAME_STARTED}.
      *
+     * <p>An unlimited game has no end, but {@code gameEndTime} is required: the standard sends
+     * the start plus 24 hours, our server a time far in the future. Both count as unlimited, so
+     * every end at least {@link #UNLIMITED_GAME} away gives {@code 0}.
+     *
      * @param gameEndTime end of the game as UTC time stamp in ISO 8601
      * @param now the current time
-     * @param fallback seconds to use if the time stamp is invalid or not in the future
-     * @return remaining seconds of the game
+     * @return remaining seconds of the game, or {@code 0} for an unlimited game and for a time
+     *     stamp that is invalid or not in the future
      */
-    static int secondsUntil(String gameEndTime, Instant now, int fallback) {
+    static int secondsUntil(String gameEndTime, Instant now) {
         try {
-            long seconds = Duration.between(now, Instant.parse(gameEndTime)).toSeconds();
-            if (seconds > 0 && seconds <= Integer.MAX_VALUE) {
-                return (int) seconds;
+            Duration left = Duration.between(now, Instant.parse(gameEndTime));
+            if (left.isNegative() || left.compareTo(UNLIMITED_GAME) >= 0) {
+                return 0;
             }
+            return (int) left.toSeconds();
         } catch (DateTimeParseException | NullPointerException e) {
-            // Keep the fallback; the time is only shown, the server watches it (F-223).
+            // Shown as unlimited; the time is only shown, the server watches it (F-223).
+            return 0;
         }
-        return fallback;
     }
 
     private void showPlayers() {
@@ -346,8 +357,8 @@ public final class LobbyViewModel {
                     + "darstellen.");
             return;
         }
-        session.gameDurationSecondsProperty().set(secondsUntil(start.gameEndTime(),
-                Instant.now(), gameDurationMinutes.get() * 60));
+        session.gameDurationSecondsProperty().set(
+                secondsUntil(start.gameEndTime(), Instant.now()));
         navigator.goTo(Screen.GAME);
     }
 }
