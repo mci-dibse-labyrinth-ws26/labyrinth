@@ -8,19 +8,13 @@ import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.client.net.GameServerClient.State;
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.GameConfig;
-import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.InvalidConfigException;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
-import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -52,12 +46,6 @@ public final class LobbyViewModel {
     /** Bonus interval in rounds used until the admin chooses another one (Pflichtenheft 6.6). */
     public static final int DEFAULT_BONUS_SPAWN_INTERVAL = 3;
 
-    /**
-     * Remaining time from which a game counts as unlimited: the standard sends start plus
-     * 24 hours for a game without time limit; one minute allows for the delay of the message.
-     */
-    static final Duration UNLIMITED_GAME = Duration.ofHours(24).minusMinutes(1);
-
     /** Shown when the configuration is rejected before it is sent. */
     static final String INVALID_CONFIG_TEXT = "Diese Konfiguration ist nicht zulässig. Bitte "
             + "Spielfeldgröße und Schätze je Spieler prüfen.";
@@ -65,7 +53,6 @@ public final class LobbyViewModel {
     private final Navigator navigator;
     private final ClientSession session;
     private final GameServerClient client;
-    private final BiFunction<GameConfig, List<PlayerColor>, GameSetup> gameFactory;
 
     private final ObservableList<PlayerInfo> players = FXCollections.observableArrayList();
     private final ReadOnlyObjectWrapper<PlayerInfo> ownPlayer = new ReadOnlyObjectWrapper<>();
@@ -93,17 +80,13 @@ public final class LobbyViewModel {
      * Creates the view model and shows the players the server reported so far.
      *
      * @param navigator navigation between the screens
-     * @param session shared state; receives players, own color, game and game duration
+     * @param session shared state; receives players and own color
      * @param client connection to the game server with the lobby state
-     * @param gameFactory creates the starting state shown in the game view; for now test data,
-     *     until the game view follows the state of the server
      */
-    public LobbyViewModel(Navigator navigator, ClientSession session, GameServerClient client,
-            BiFunction<GameConfig, List<PlayerColor>, GameSetup> gameFactory) {
+    public LobbyViewModel(Navigator navigator, ClientSession session, GameServerClient client) {
         this.navigator = Objects.requireNonNull(navigator, "Navigator");
         this.session = Objects.requireNonNull(session, "Session");
         this.client = Objects.requireNonNull(client, "Client");
-        this.gameFactory = Objects.requireNonNull(gameFactory, "Game factory");
 
         showPlayers();
         connected.set(isConnected(client.stateProperty().get()));
@@ -280,31 +263,6 @@ public final class LobbyViewModel {
         canStart.set(false);
     }
 
-    /**
-     * Returns the seconds from now until the end of the game sent with {@code GAME_STARTED}.
-     *
-     * <p>An unlimited game has no end, but {@code gameEndTime} is required: the standard sends
-     * the start plus 24 hours, our server a time far in the future. Both count as unlimited, so
-     * every end at least {@link #UNLIMITED_GAME} away gives {@code 0}.
-     *
-     * @param gameEndTime end of the game as UTC time stamp in ISO 8601
-     * @param now the current time
-     * @return remaining seconds of the game, or {@code 0} for an unlimited game and for a time
-     *     stamp that is invalid or not in the future
-     */
-    static int secondsUntil(String gameEndTime, Instant now) {
-        try {
-            Duration left = Duration.between(now, Instant.parse(gameEndTime));
-            if (left.isNegative() || left.compareTo(UNLIMITED_GAME) >= 0) {
-                return 0;
-            }
-            return (int) left.toSeconds();
-        } catch (DateTimeParseException | NullPointerException e) {
-            // Shown as unlimited; the time is only shown, the server watches it (F-223).
-            return 0;
-        }
-    }
-
     private void showPlayers() {
         String ownId = client.ownPlayerId();
         List<PlayerInfo> infos = new ArrayList<>();
@@ -329,7 +287,7 @@ public final class LobbyViewModel {
         connected.set(isConnected(state));
         if (state == State.IN_GAME) {
             waitingForStart.set(false);
-            openGame(client.gameStartProperty().get());
+            navigator.goTo(Screen.GAME);
         } else if (state != State.IN_LOBBY) {
             waitingForStart.set(false);
         }
@@ -344,21 +302,5 @@ public final class LobbyViewModel {
             waitingForStart.set(false);
         }
         errorMessage.set(text);
-    }
-
-    private void openGame(GameStartedMessage.Data start) {
-        List<PlayerColor> colors = players.stream().map(PlayerInfo::color).toList();
-        try {
-            GameConfig config = new GameConfig(start.rows(), start.cols(), colors.size(),
-                    treasuresPerPlayer.get());
-            session.gameSetupProperty().set(gameFactory.apply(config, colors));
-        } catch (InvalidConfigException e) {
-            errorMessage.set("Die Partie hat begonnen, die Spielansicht kann sie aber nicht "
-                    + "darstellen.");
-            return;
-        }
-        session.gameDurationSecondsProperty().set(
-                secondsUntil(start.gameEndTime(), Instant.now()));
-        navigator.goTo(Screen.GAME);
     }
 }

@@ -1,21 +1,34 @@
 package edu.mci.labyrinth.client.viewmodel;
 
+import static edu.mci.labyrinth.client.viewmodel.GameFixture.ANNA_ID;
+import static edu.mci.labyrinth.client.viewmodel.GameFixture.JULIA_ID;
+import static edu.mci.labyrinth.client.viewmodel.GameFixture.START;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.mci.labyrinth.client.model.ClientSession;
+import edu.mci.labyrinth.client.model.GameStateMapper;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
-import edu.mci.labyrinth.client.testdata.SampleData;
+import edu.mci.labyrinth.client.net.FakeGameServer;
+import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Direction;
-import edu.mci.labyrinth.core.GameConfig;
-import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.PlayerColor;
+import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
+import edu.mci.labyrinth.core.Treasure;
+import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.model.Board;
+import edu.mci.labyrinth.protocol.model.GamePlayer;
+import edu.mci.labyrinth.protocol.model.TurnState;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,118 +36,323 @@ import org.junit.jupiter.api.Test;
 @Tag("F-305")
 class GameViewModelTest {
 
-    private static final List<PlayerColor> COLORS =
-            List.of(PlayerColor.RED, PlayerColor.BLUE, PlayerColor.GREEN);
+    private final GameFixture game = new GameFixture();
 
-    private final Navigator navigator = new Navigator(Screen.GAME);
-    private final ClientSession session = new ClientSession();
+    @Test
+    void showsTheBoardAndSpareTileOfTheServer() {
+        game.start();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
 
-    private GameSetup startGame(int rows, int cols) {
-        GameConfig config = new GameConfig(rows, cols, COLORS.size(), 6);
-        GameSetup setup = SampleData.gameSetup(config, COLORS);
-        session.players().setAll(
-                new PlayerInfo("Julia", PlayerColor.RED, true, false, true),
-                new PlayerInfo("Anna", PlayerColor.BLUE, false, false, true));
-        session.ownColorProperty().set(PlayerColor.RED);
-        session.gameSetupProperty().set(setup);
-        return setup;
+        GameViewModel viewModel = game.viewModel();
+
+        assertEquals(game.board, viewModel.boardProperty().get());
+        assertEquals(game.board.spareTile(), viewModel.spareTileProperty().get());
     }
 
     @Test
-    void showsBoardAndSpareTileOfTheGame() {
-        GameSetup setup = startGame(7, 7);
+    void showsTheSpareTileOfTheStartBeforeTheFirstState() {
+        game.start();
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        GameViewModel viewModel = game.viewModel();
 
-        assertEquals(setup.board(), viewModel.boardProperty().get());
-        assertEquals(setup.board().spareTile(), viewModel.spareTileProperty().get());
+        assertNull(viewModel.boardProperty().get());
+        assertEquals(GameStateMapper.tile(game.client.gameStartProperty().get().spareTile()),
+                viewModel.spareTileProperty().get());
     }
 
     @Test
-    void placesFiguresOnTheirStartCorners() {
-        GameSetup setup = startGame(7, 7);
+    void placesFiguresOnTheirFieldsAndShowsTheStartCorners() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
 
-        assertEquals(setup.startPositions(), viewModel.figurePositions());
-        assertEquals(setup.startPositions(), viewModel.homePositions());
+        assertEquals(game.setup.startPositions(), viewModel.figurePositions());
+        assertEquals(game.setup.startPositions(), viewModel.homePositions());
     }
 
     @Test
-    void showsTheRemainingTreasuresOfEveryPlayer() {
-        startGame(7, 7);
+    void followsEveryNewStateOfTheServer() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        game.push(new Push(1, Direction.DOWN), 0);
+        game.positions.put(PlayerColor.RED, new Position(1, 0));
+        game.send(JULIA_ID, TurnState.WAITING_FOR_MOVE);
 
-        for (PlayerColor color : COLORS) {
-            assertEquals(6, viewModel.remainingTreasures().get(color), color.name());
-        }
+        assertEquals(game.board, viewModel.boardProperty().get());
+        assertEquals(new Position(1, 0), viewModel.figurePositions().get(PlayerColor.RED));
+    }
+
+    @Test
+    void showsThePlayersWithTheirRemainingTreasuresAndBonuses() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        GameStateUpdateMessage.Data state = game.state(ANNA_ID, TurnState.WAITING_FOR_PUSH,
+                List.of()).data();
+        GamePlayer anna = state.players().get(1);
+        GamePlayer annaWithBonus = new GamePlayer(anna.playerId(), anna.username(),
+                anna.playerColor(), anna.currentPosition(), anna.homePosition(), 1,
+                List.of(edu.mci.labyrinth.protocol.model.BonusType.BEAM), false, true);
+
+        game.server.deliver(new GameStateUpdateMessage(new GameStateUpdateMessage.Data(
+                state.board(), List.of(state.players().get(0), annaWithBonus),
+                state.currentTurnInfo())));
+
+        assertEquals(List.of(new PlayerInfo("Julia", PlayerColor.RED, false, false, true),
+                new PlayerInfo("Anna", PlayerColor.BLUE, false, true, false)),
+                viewModel.players());
+        assertEquals(GameFixture.TREASURES, viewModel.remainingTreasures().get(PlayerColor.RED));
+        assertEquals(1, viewModel.remainingTreasures().get(PlayerColor.BLUE));
+        assertEquals(List.of(), viewModel.bonusInventory().get(PlayerColor.RED));
+        assertEquals(List.of(BonusType.BEAM), viewModel.bonusInventory().get(PlayerColor.BLUE));
+    }
+
+    @Test
+    void removesTheFigureOfAPlayerWhoLeft() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        GameStateUpdateMessage.Data state = game.state(JULIA_ID, TurnState.WAITING_FOR_PUSH,
+                List.of()).data();
+
+        game.server.deliver(new GameStateUpdateMessage(new GameStateUpdateMessage.Data(
+                state.board(), List.of(state.players().get(0)), state.currentTurnInfo())));
+
+        assertEquals(1, viewModel.players().size());
+        assertFalse(viewModel.figurePositions().containsKey(PlayerColor.BLUE));
+        assertFalse(viewModel.remainingTreasures().containsKey(PlayerColor.BLUE));
+    }
+
+    @Test
+    @Tag("F-308")
+    void namesThePlayerWhoseTurnItIs() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+
+        game.send(ANNA_ID, TurnState.WAITING_FOR_PUSH);
+
+        assertEquals(PlayerColor.BLUE, viewModel.currentPlayerProperty().get());
+        assertEquals(PlayerColor.RED, viewModel.ownColorProperty().get());
+        assertEquals("Anna ist am Zug.", last(viewModel.events()));
+
+        game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
+        assertEquals("Anna ist am Zug.", last(viewModel.events()));
+
+        game.clock.advance(Duration.ofSeconds(5));
+        game.nextTurn(JULIA_ID);
+
+        assertEquals(PlayerColor.RED, viewModel.currentPlayerProperty().get());
+        assertEquals("Du bist am Zug.", last(viewModel.events()));
+    }
+
+    @Test
+    void startsTheEventsWithTheBoardSize() {
+        game.start();
+
+        GameViewModel viewModel = game.viewModel();
+
+        assertEquals("Die Partie hat begonnen: 7 × 7 Felder.", viewModel.events().get(0));
     }
 
     @Test
     @Tag("NF-06")
-    void showsOnlyTheOwnTarget() {
-        GameSetup setup = startGame(7, 7);
-
-        GameViewModel viewModel = new GameViewModel(navigator, session);
-
-        assertEquals(setup.treasureDecks().get(PlayerColor.RED).get(0),
-                viewModel.ownTargetProperty().get());
-        assertEquals(PlayerColor.RED, viewModel.ownColorProperty().get());
-    }
-
-    @Test
-    void hasNoTargetWithoutOwnColor() {
-        startGame(7, 7);
-        session.ownColorProperty().set(null);
-
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+    void showsTheOwnTargetWithTheNameOfTheServer() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
 
         assertNull(viewModel.ownTargetProperty().get());
+        assertEquals(GameViewModel.UNKNOWN_TARGET_TEXT, viewModel.ownTargetTextProperty().get());
+
+        game.server.sendNextTreasure(1, "Golden Crown", 3);
+
+        assertEquals(Treasure.of(1), viewModel.ownTargetProperty().get());
+        assertEquals("Golden Crown", viewModel.ownTargetTextProperty().get());
     }
 
     @Test
-    void namesPlayersMissingFromTheSessionByColor() {
-        startGame(7, 7);
+    void showsATargetThatArrivedBeforeTheView() {
+        game.start();
+        game.server.sendNextTreasure(5, "Schwert", 3);
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        GameViewModel viewModel = game.viewModel();
 
-        assertEquals(List.of("Julia", "Anna", "Grün"),
-                viewModel.players().stream().map(PlayerInfo::name).toList());
+        assertEquals(Treasure.of(5), viewModel.ownTargetProperty().get());
+        assertEquals("Schwert", viewModel.ownTargetTextProperty().get());
     }
 
     @Test
-    void startsWithTheFirstPlayerOfTheTurnOrder() {
-        GameSetup setup = startGame(7, 7);
+    void sendsThePlayerHomeAfterTheLastTreasure() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.server.sendNextTreasure(5, "Schwert", 1);
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        game.server.sendNextTreasure(null, null, 0);
 
-        assertEquals(setup.turnOrder().get(0), viewModel.currentPlayerProperty().get());
-        assertEquals(2, viewModel.events().size());
-        assertTrue(viewModel.events().get(1).endsWith("ist am Zug."));
+        assertNull(viewModel.ownTargetProperty().get());
+        assertEquals(GameViewModel.HOME_TARGET_TEXT, viewModel.ownTargetTextProperty().get());
     }
 
     @Test
-    void showsTurnAndGameTime() {
-        startGame(7, 7);
-        session.gameDurationSecondsProperty().set(1800);
+    void namesAnUnknownTreasureAsTheServerDoes() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        game.server.sendNextTreasure(30, "Drache", 1);
+
+        assertNull(viewModel.ownTargetProperty().get());
+        assertEquals("Drache", viewModel.ownTargetTextProperty().get());
+    }
+
+    @Test
+    @Tag("M-10")
+    void countsDownTheTurnTime() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
 
         assertEquals(30, viewModel.turnSecondsLeftProperty().get());
         assertEquals("0:30", viewModel.turnTimeTextProperty().get());
-        assertEquals(1800, viewModel.gameSecondsLeftProperty().get());
+
+        game.clock.advance(Duration.ofMillis(12_500));
+        viewModel.refreshTimes();
+        assertEquals("0:18", viewModel.turnTimeTextProperty().get());
+
+        game.clock.advance(Duration.ofSeconds(40));
+        viewModel.refreshTimes();
+        assertEquals("0:00", viewModel.turnTimeTextProperty().get());
+    }
+
+    @Test
+    @Tag("F-223")
+    void countsDownTheGameTime() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+
+        assertFalse(viewModel.unlimitedGameProperty().get());
+        assertEquals("30:00", viewModel.gameTimeTextProperty().get());
+
+        game.clock.advance(Duration.ofMinutes(29).plusSeconds(30));
+        viewModel.refreshTimes();
+        assertEquals(30, viewModel.gameSecondsLeftProperty().get());
+
+        game.clock.advance(Duration.ofMinutes(5));
+        viewModel.refreshTimes();
+        assertEquals("0:00", viewModel.gameTimeTextProperty().get());
+    }
+
+    @Test
+    @Tag("F-223")
+    void correctsTheTimesByTheClockOfTheServer() {
+        // The own clock is 20 seconds behind the server.
+        game.clock.advance(Duration.ofSeconds(-20));
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+
+        assertEquals(Duration.ofSeconds(20), game.client.serverClockOffset());
+        assertEquals("0:30", viewModel.turnTimeTextProperty().get());
         assertEquals("30:00", viewModel.gameTimeTextProperty().get());
     }
 
     @Test
-    void showsAnUnlimitedGameTime() {
-        startGame(7, 7);
-        session.gameDurationSecondsProperty().set(0);
+    @Tag("F-223")
+    void showsTheGameOfOurServerWithoutTimeLimitAsUnlimited() {
+        game.start("9999-12-31T23:59:59Z");
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
+        GameViewModel viewModel = game.viewModel();
 
-        assertEquals("unbegrenzt", viewModel.gameTimeTextProperty().get());
+        assertTrue(viewModel.unlimitedGameProperty().get());
+        assertEquals(GameViewModel.UNLIMITED_TEXT, viewModel.gameTimeTextProperty().get());
+    }
+
+    @Test
+    @Tag("F-223")
+    void showsTheStandardGameWithoutTimeLimitAsUnlimited() {
+        // Standard 4.0.0: start plus 24 hours, arriving a few seconds late.
+        game.start(START.plus(Duration.ofHours(24)).minusSeconds(5).toString());
+
+        GameViewModel viewModel = game.viewModel();
+        game.clock.advance(Duration.ofHours(2));
+        viewModel.refreshTimes();
+
+        assertEquals(GameViewModel.UNLIMITED_TEXT, viewModel.gameTimeTextProperty().get());
+    }
+
+    @Test
+    @Tag("F-223")
+    void showsAnUnreadableGameEndAsUnlimited() {
+        game.start("tomorrow");
+
+        assertEquals(GameViewModel.UNLIMITED_TEXT,
+                game.viewModel().gameTimeTextProperty().get());
+    }
+
+    @Test
+    void computesWholeSecondsRoundedUp() {
+        Instant now = Instant.parse("2026-12-14T10:00:00Z");
+
+        assertEquals(1800, GameViewModel.secondsBetween(now, now.plusSeconds(1800)));
+        assertEquals(1, GameViewModel.secondsBetween(now, now.plusMillis(1)));
+        assertEquals(0, GameViewModel.secondsBetween(now, now));
+        assertEquals(0, GameViewModel.secondsBetween(now, now.minusSeconds(3)));
+    }
+
+    @Test
+    @Tag("F-308")
+    void keepsTheLastStateIfANewOneCannotBeDrawn() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        GameStateUpdateMessage.Data state = game.state(ANNA_ID, TurnState.WAITING_FOR_PUSH,
+                List.of()).data();
+        Board broken = new Board(7, 7, state.board().tiles().subList(0, 6),
+                state.board().spareTile(), null);
+
+        game.server.deliver(new GameStateUpdateMessage(new GameStateUpdateMessage.Data(broken,
+                state.players(), state.currentTurnInfo())));
+
+        assertEquals(game.board, viewModel.boardProperty().get());
+        assertEquals(PlayerColor.RED, viewModel.currentPlayerProperty().get());
+        assertEquals(GameViewModel.UNREADABLE_STATE_TEXT, last(viewModel.events()));
+    }
+
+    @Test
+    void needsAStartedGame() {
+        FakeGameServer server = new FakeGameServer();
+
+        assertThrows(IllegalStateException.class, () -> new GameViewModel(
+                new Navigator(Screen.GAME), new ClientSession(), server.newClient(),
+                game.clock));
+    }
+
+    @Test
+    void leavesTheGameWithDisconnect() {
+        game.start();
+        game.session.ownColorProperty().set(PlayerColor.RED);
+        GameViewModel viewModel = game.viewModel();
+
+        viewModel.leave();
+
+        assertInstanceOf(DisconnectMessage.class, game.server.lastSent());
+        assertTrue(game.server.isClosed());
+        assertEquals(Screen.CONNECTION, game.navigator.currentScreen());
+        assertFalse(game.navigator.canGoBackProperty().get());
+        assertNull(game.session.ownColorProperty().get());
+    }
+
+    @Test
+    void stopsReactingAfterDispose() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+
+        viewModel.dispose();
+        game.send(ANNA_ID, TurnState.WAITING_FOR_PUSH);
+
+        assertEquals(PlayerColor.RED, viewModel.currentPlayerProperty().get());
     }
 
     @Test
@@ -163,13 +381,10 @@ class GameViewModelTest {
     }
 
     @Test
-    void offersTheInsertionPointsOfTheLargestBoard() {
-        startGame(15, 15);
+    void offersTheInsertionPointsOfTheBoardOfTheServer() {
+        game.start();
 
-        GameViewModel viewModel = new GameViewModel(navigator, session);
-
-        assertEquals(15, viewModel.boardProperty().get().rows());
-        assertEquals(28, viewModel.insertionPoints().size());
+        assertEquals(GameViewModel.insertionPoints(7, 7), game.viewModel().insertionPoints());
     }
 
     @Test
@@ -180,19 +395,7 @@ class GameViewModelTest {
         assertEquals("Gelb", GameViewModel.colorName(PlayerColor.YELLOW));
     }
 
-    @Test
-    void needsAGameInTheSession() {
-        assertThrows(IllegalStateException.class, () -> new GameViewModel(navigator, session));
-    }
-
-    @Test
-    void leavesTheGameToTheServerSelection() {
-        startGame(7, 7);
-        GameViewModel viewModel = new GameViewModel(navigator, session);
-
-        viewModel.leave();
-
-        assertEquals(Screen.CONNECTION, navigator.currentScreen());
-        assertNull(session.gameSetupProperty().get());
+    private static String last(List<String> events) {
+        return events.get(events.size() - 1);
     }
 }

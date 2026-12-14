@@ -6,7 +6,6 @@ import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Tile;
 import java.util.List;
-import java.util.Map;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.MapChangeListener;
@@ -32,7 +31,7 @@ final class BoardView extends Region {
     private final Canvas canvas = new Canvas();
     private final ObjectProperty<Board> board = new SimpleObjectProperty<>();
     private ObservableMap<PlayerColor, Position> figures;
-    private Map<PlayerColor, Position> homes = Map.of();
+    private ObservableMap<PlayerColor, Position> homes;
     private List<Push> insertionPoints = List.of();
 
     BoardView() {
@@ -51,8 +50,9 @@ final class BoardView extends Region {
         requestLayout();
     }
 
-    void setHomes(Map<PlayerColor, Position> homes) {
-        this.homes = Map.copyOf(homes);
+    void setHomes(ObservableMap<PlayerColor, Position> homes) {
+        this.homes = homes;
+        homes.addListener((MapChangeListener<PlayerColor, Position>) change -> requestLayout());
         requestLayout();
     }
 
@@ -101,8 +101,10 @@ final class BoardView extends Region {
                 TilePainter.paintTile(g, tiles[row][col], x(col, cell), y(row, cell), cell);
             }
         }
-        homes.forEach((color, position) -> TilePainter.paintHome(
-                g, color, x(position.column(), cell), y(position.row(), cell), cell));
+        if (homes != null) {
+            homes.forEach((color, position) -> TilePainter.paintHome(
+                    g, color, x(position.column(), cell), y(position.row(), cell), cell));
+        }
 
         for (Push push : insertionPoints) {
             int row;

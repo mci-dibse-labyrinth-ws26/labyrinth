@@ -1,23 +1,38 @@
 package edu.mci.labyrinth.client.viewmodel;
 
 import edu.mci.labyrinth.client.model.ClientSession;
+import edu.mci.labyrinth.client.model.GameStateMapper;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.core.Board;
+import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Direction;
-import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Tile;
 import edu.mci.labyrinth.core.Treasure;
+import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
+import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
+import edu.mci.labyrinth.protocol.model.GamePlayer;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -29,92 +44,132 @@ import javafx.collections.ObservableList;
 import javafx.collections.ObservableMap;
 
 /**
- * View model of the game view: board, spare tile, figures, start corners, remaining treasures,
- * own target, times and events (F-305).
+ * View model of the game view: board, spare tile, figures, start corners, players with their
+ * remaining treasures and bonuses, own target, times and events (F-305, UC-06).
  *
- * <p>For now the state is the starting state from the session; moves and server events follow
- * in later tickets.
+ * <p>The state comes from the game server: every {@code GAME_STATE_UPDATE} replaces it
+ * completely (Pflichtenheft 9.1), the own target comes with {@code NEXT_TREASURE}. The board is
+ * translated into the model of the core with {@link GameStateMapper}, so the view draws it like
+ * any other board. Remaining times are computed from {@code turnEndTime} and
+ * {@code gameEndTime}, corrected by the difference between the clocks of server and client
+ * (A-39); the view calls {@link #refreshTimes()} once a second.
  */
 public final class GameViewModel {
 
-    /** Time limit of a turn in seconds (Pflichtenheft 6.6). */
-    public static final int TURN_TIMEOUT_SECONDS = 30;
+    /**
+     * Remaining time from which a game counts as unlimited: the standard sends start plus
+     * 24 hours for a game without time limit; one minute allows for the delay of the message.
+     */
+    static final Duration UNLIMITED_GAME = Duration.ofHours(24).minusMinutes(1);
+
+    /** Shown as remaining game time of a game without time limit. */
+    static final String UNLIMITED_TEXT = "unbegrenzt";
+
+    /** Shown as own target before the server sent it. */
+    static final String UNKNOWN_TARGET_TEXT = "unbekannt";
+
+    /** Shown as own target once all treasures are found (A-14). */
+    static final String HOME_TARGET_TEXT = "Zurück zur Startecke";
+
+    /** Shown when the server sends a game state the client cannot draw. */
+    static final String UNREADABLE_STATE_TEXT =
+            "Der Spielstand des Servers kann nicht dargestellt werden.";
+
+    private static final System.Logger LOG = System.getLogger(GameViewModel.class.getName());
 
     private final Navigator navigator;
     private final ClientSession session;
+    private final GameServerClient client;
+    private final InstantSource clock;
+    private final String ownId;
+    private final int rows;
+    private final int cols;
+    private final List<Push> insertionPoints;
 
     private final ReadOnlyObjectWrapper<Board> board = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyObjectWrapper<Tile> spareTile = new ReadOnlyObjectWrapper<>();
     private final ObservableMap<PlayerColor, Position> figurePositions =
             FXCollections.observableMap(new EnumMap<>(PlayerColor.class));
-    private final Map<PlayerColor, Position> homePositions;
+    private final ObservableMap<PlayerColor, Position> homePositions =
+            FXCollections.observableMap(new EnumMap<>(PlayerColor.class));
     private final ObservableMap<PlayerColor, Integer> remainingTreasures =
+            FXCollections.observableMap(new EnumMap<>(PlayerColor.class));
+    private final ObservableMap<PlayerColor, List<BonusType>> bonusInventory =
             FXCollections.observableMap(new EnumMap<>(PlayerColor.class));
     private final ObservableList<PlayerInfo> players = FXCollections.observableArrayList();
     private final ReadOnlyObjectWrapper<PlayerColor> currentPlayer = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyObjectWrapper<PlayerColor> ownColor = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyObjectWrapper<Treasure> ownTarget = new ReadOnlyObjectWrapper<>();
-    private final ReadOnlyIntegerWrapper turnSecondsLeft =
-            new ReadOnlyIntegerWrapper(TURN_TIMEOUT_SECONDS);
+    private final ReadOnlyStringWrapper ownTargetText =
+            new ReadOnlyStringWrapper(UNKNOWN_TARGET_TEXT);
+    private final ReadOnlyBooleanWrapper unlimitedGame = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyIntegerWrapper turnSecondsLeft = new ReadOnlyIntegerWrapper();
     private final ReadOnlyIntegerWrapper gameSecondsLeft = new ReadOnlyIntegerWrapper();
     private final ReadOnlyStringWrapper turnTimeText = new ReadOnlyStringWrapper();
     private final ReadOnlyStringWrapper gameTimeText = new ReadOnlyStringWrapper();
     private final ObservableList<String> events = FXCollections.observableArrayList();
-    private final List<Push> insertionPoints;
+
+    /** Names of all players seen in this game by id, kept for players who left. */
+    private final Map<String, String> names = new HashMap<>();
+    private final Instant gameEnd;
+    private Instant turnEnd;
+    private GameStateUpdateMessage.Data lastState;
+
+    private final Consumer<Message> messageListener = this::onMessage;
 
     /**
-     * Creates the view model from the game stored in the session.
+     * Creates the view model for the game the client has joined and shows the state it has
+     * received so far.
      *
      * @param navigator navigation between the screens
-     * @param session shared state with game setup, players, own color and game duration
-     * @throws IllegalStateException if the session holds no game
+     * @param session shared state, cleared when the game is left
+     * @param client connection to the game server with the running game
+     * @param clock own clock for the remaining times
+     * @throws IllegalStateException if the client has not received {@code GAME_STARTED}
      */
-    public GameViewModel(Navigator navigator, ClientSession session) {
+    public GameViewModel(Navigator navigator, ClientSession session, GameServerClient client,
+            InstantSource clock) {
         this.navigator = Objects.requireNonNull(navigator, "Navigator");
         this.session = Objects.requireNonNull(session, "Session");
-        GameSetup setup = session.gameSetupProperty().get();
-        if (setup == null) {
-            throw new IllegalStateException("The session holds no game");
+        this.client = Objects.requireNonNull(client, "Client");
+        this.clock = Objects.requireNonNull(clock, "Clock");
+        GameStartedMessage.Data start = client.gameStartProperty().get();
+        if (start == null) {
+            throw new IllegalStateException("The client has not joined a game");
+        }
+        ownId = client.ownPlayerId();
+        rows = start.rows();
+        cols = start.cols();
+        insertionPoints = insertionPoints(rows, cols);
+        if (client.loginProperty().get() != null) {
+            ownColor.set(GameStateMapper.color(client.loginProperty().get().playerColor()));
         }
 
-        board.set(setup.board());
-        spareTile.set(setup.board().spareTile());
-        figurePositions.putAll(setup.startPositions());
-        homePositions = Map.copyOf(setup.startPositions());
-        setup.treasureDecks().forEach((color, deck) -> remainingTreasures.put(color, deck.size()));
-        for (PlayerColor color : setup.players()) {
-            players.add(session.players().stream()
-                    .filter(player -> player.color() == color)
-                    .findFirst()
-                    .orElse(new PlayerInfo(colorName(color), color, false, false, true)));
-        }
-        currentPlayer.set(setup.turnOrder().get(0));
-
-        PlayerColor own = session.ownColorProperty().get();
-        ownColor.set(own);
-        List<Treasure> ownDeck = own == null ? List.of() : setup.treasureDecks().get(own);
-        ownTarget.set(ownDeck == null || ownDeck.isEmpty() ? null : ownDeck.get(0));
-
-        gameSecondsLeft.set(session.gameDurationSecondsProperty().get());
+        gameEnd = parseTime(start.gameEndTime());
+        unlimitedGame.set(gameEnd == null
+                || Duration.between(serverNow(), gameEnd).compareTo(UNLIMITED_GAME) >= 0);
         turnTimeText.bind(Bindings.createStringBinding(
                 () -> formatSeconds(turnSecondsLeft.get()), turnSecondsLeft));
         gameTimeText.bind(Bindings.createStringBinding(
-                () -> gameSecondsLeft.get() == 0
-                        ? "unbegrenzt"
-                        : formatSeconds(gameSecondsLeft.get()),
-                gameSecondsLeft));
+                () -> unlimitedGame.get() ? UNLIMITED_TEXT : formatSeconds(gameSecondsLeft.get()),
+                unlimitedGame, gameSecondsLeft));
 
-        insertionPoints = insertionPoints(setup.board().rows(), setup.board().cols());
-
-        events.add("Spiel gestartet: " + setup.board().rows() + " × " + setup.board().cols()
-                + ", " + setup.players().size() + " Spieler.");
-        events.add(nameOf(currentPlayer.get()) + " ist am Zug.");
+        events.add("Die Partie hat begonnen: " + rows + " × " + cols + " Felder.");
+        showSpareTile(start);
+        if (client.gameStateProperty().get() != null) {
+            showState(client.gameStateProperty().get());
+        }
+        if (client.nextTreasureProperty().get() != null) {
+            showTarget(client.nextTreasureProperty().get());
+        }
+        refreshTimes();
+        client.addMessageListener(messageListener);
     }
 
     /**
-     * Returns the current board.
+     * Returns the board as the server sent it last.
      *
-     * @return read-only property of the board
+     * @return read-only property of the board, {@code null} until the first game state
      */
     public ReadOnlyObjectProperty<Board> boardProperty() {
         return board.getReadOnlyProperty();
@@ -130,7 +185,7 @@ public final class GameViewModel {
     }
 
     /**
-     * Returns the field of every figure on the board.
+     * Returns the field of every figure on the board. Figures of removed players are gone.
      *
      * @return unmodifiable observable map from player color to position
      */
@@ -139,12 +194,12 @@ public final class GameViewModel {
     }
 
     /**
-     * Returns the start corner of every player (A-06).
+     * Returns the start corner of every player ({@code homePosition}, A-06).
      *
-     * @return unmodifiable map from player color to start corner
+     * @return unmodifiable observable map from player color to start corner
      */
-    public Map<PlayerColor, Position> homePositions() {
-        return homePositions;
+    public ObservableMap<PlayerColor, Position> homePositions() {
+        return FXCollections.unmodifiableObservableMap(homePositions);
     }
 
     /**
@@ -157,7 +212,16 @@ public final class GameViewModel {
     }
 
     /**
-     * Returns the players of the game in join order.
+     * Returns the bonuses every player holds ({@code availableBonuses}, F-305).
+     *
+     * @return unmodifiable observable map from player color to bonuses, empty lists included
+     */
+    public ObservableMap<PlayerColor, List<BonusType>> bonusInventory() {
+        return FXCollections.unmodifiableObservableMap(bonusInventory);
+    }
+
+    /**
+     * Returns the players still in the game, in the order the server sends them.
      *
      * @return observable list of players
      */
@@ -168,7 +232,7 @@ public final class GameViewModel {
     /**
      * Returns the player whose turn it is.
      *
-     * @return read-only property of the current player's color
+     * @return read-only property of the current player's color, {@code null} if unknown
      */
     public ReadOnlyObjectProperty<PlayerColor> currentPlayerProperty() {
         return currentPlayer.getReadOnlyProperty();
@@ -187,16 +251,27 @@ public final class GameViewModel {
      * Returns the treasure the own player searches next; other players' targets stay hidden
      * (A-05, NF-06).
      *
-     * @return read-only property of the own target, {@code null} if unknown
+     * @return read-only property of the own target, {@code null} before it is known and once
+     *     the player has to return to the start corner
      */
     public ReadOnlyObjectProperty<Treasure> ownTargetProperty() {
         return ownTarget.getReadOnlyProperty();
     }
 
     /**
+     * Returns the own target as text: the name the server gave the treasure, or the way back
+     * to the start corner after the last treasure.
+     *
+     * @return read-only property of the German text
+     */
+    public ReadOnlyStringProperty ownTargetTextProperty() {
+        return ownTargetText.getReadOnlyProperty();
+    }
+
+    /**
      * Returns the remaining time of the current turn.
      *
-     * @return read-only property of the remaining seconds
+     * @return read-only property of the remaining seconds, never negative
      */
     public ReadOnlyIntegerProperty turnSecondsLeftProperty() {
         return turnSecondsLeft.getReadOnlyProperty();
@@ -212,9 +287,18 @@ public final class GameViewModel {
     }
 
     /**
-     * Returns the remaining game time; 0 means unlimited.
+     * Returns whether the game has no time limit.
      *
-     * @return read-only property of the remaining seconds
+     * @return read-only property, {@code true} for an unlimited game
+     */
+    public ReadOnlyBooleanProperty unlimitedGameProperty() {
+        return unlimitedGame.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the remaining game time; meaningless for an unlimited game.
+     *
+     * @return read-only property of the remaining seconds, never negative
      */
     public ReadOnlyIntegerProperty gameSecondsLeftProperty() {
         return gameSecondsLeft.getReadOnlyProperty();
@@ -248,11 +332,33 @@ public final class GameViewModel {
     }
 
     /**
-     * Leaves the game and returns to the server selection.
+     * Recomputes the remaining times of turn and game from the current time. Called by the view
+     * once a second.
+     */
+    public void refreshTimes() {
+        Instant now = serverNow();
+        turnSecondsLeft.set(turnEnd == null ? 0 : secondsBetween(now, turnEnd));
+        if (!unlimitedGame.get()) {
+            gameSecondsLeft.set(secondsBetween(now, gameEnd));
+        }
+    }
+
+    /**
+     * Leaves the game with {@code DISCONNECT} and returns to the server selection.
      */
     public void leave() {
-        session.gameSetupProperty().set(null);
+        dispose();
+        client.disconnect();
+        session.players().clear();
+        session.ownColorProperty().set(null);
         navigator.resetTo(Screen.CONNECTION);
+    }
+
+    /**
+     * Stops listening to the client. Called when the screen is left.
+     */
+    public void dispose() {
+        client.removeMessageListener(messageListener);
     }
 
     /**
@@ -306,11 +412,141 @@ public final class GameViewModel {
         };
     }
 
-    private String nameOf(PlayerColor color) {
-        return players.stream()
-                .filter(player -> player.color() == color)
-                .map(PlayerInfo::name)
-                .findFirst()
-                .orElse(colorName(color));
+    /**
+     * Returns the whole seconds from one time to another, rounded up and never negative.
+     *
+     * @param now the current time
+     * @param end the end of the period
+     * @return remaining seconds, {@code 0} if the end has passed
+     */
+    static int secondsBetween(Instant now, Instant end) {
+        long millis = Duration.between(now, end).toMillis();
+        if (millis <= 0) {
+            return 0;
+        }
+        return (int) Math.min(Integer.MAX_VALUE, (millis + 999) / 1000);
+    }
+
+    private void onMessage(Message message) {
+        if (message instanceof GameStateUpdateMessage update) {
+            showState(update.data());
+        } else if (message instanceof NextTreasureMessage treasure) {
+            showTarget(treasure.data());
+        }
+    }
+
+    private void showState(GameStateUpdateMessage.Data state) {
+        Board current;
+        try {
+            current = GameStateMapper.board(state.board());
+        } catch (IllegalArgumentException e) {
+            LOG.log(System.Logger.Level.WARNING, "Cannot show game state: {0}", e.getMessage());
+            events.add(UNREADABLE_STATE_TEXT);
+            return;
+        }
+        GameStateUpdateMessage.Data previous = lastState;
+        lastState = state;
+        board.set(current);
+        spareTile.set(current.spareTile());
+
+        Map<PlayerColor, Position> figures = new EnumMap<>(PlayerColor.class);
+        Map<PlayerColor, Position> homes = new EnumMap<>(PlayerColor.class);
+        Map<PlayerColor, Integer> treasures = new EnumMap<>(PlayerColor.class);
+        Map<PlayerColor, List<BonusType>> bonuses = new EnumMap<>(PlayerColor.class);
+        List<PlayerInfo> infos = new ArrayList<>();
+        PlayerColor active = null;
+        for (GamePlayer player : state.players()) {
+            PlayerColor color = GameStateMapper.color(player.playerColor());
+            names.put(player.playerId(), player.username());
+            figures.put(color, GameStateMapper.position(player.currentPosition()));
+            homes.put(color, GameStateMapper.position(player.homePosition()));
+            treasures.put(color, player.remainingTreasureCount());
+            bonuses.put(color, player.availableBonuses().stream()
+                    .map(GameStateMapper::bonus).toList());
+            infos.add(new PlayerInfo(player.username(), color, false, player.isAiControlled(),
+                    player.isConnected()));
+            if (player.playerId().equals(state.currentTurnInfo().activePlayerId())) {
+                active = color;
+            }
+            if (player.playerId().equals(ownId)) {
+                ownColor.set(color);
+            }
+        }
+        replace(figurePositions, figures);
+        replace(homePositions, homes);
+        replace(remainingTreasures, treasures);
+        replace(bonusInventory, bonuses);
+        players.setAll(infos);
+        currentPlayer.set(active);
+        turnEnd = parseTime(state.currentTurnInfo().turnEndTime());
+        refreshTimes();
+
+        if (previous == null || isNewTurn(previous, state)) {
+            events.add(turnText(state.currentTurnInfo().activePlayerId()));
+        }
+    }
+
+    private void showSpareTile(GameStartedMessage.Data start) {
+        try {
+            spareTile.set(GameStateMapper.tile(start.spareTile()));
+        } catch (IllegalArgumentException e) {
+            LOG.log(System.Logger.Level.WARNING, "Cannot show spare tile: {0}", e.getMessage());
+        }
+    }
+
+    private void showTarget(NextTreasureMessage.Data next) {
+        Integer id = next.treasureId();
+        if (id == null) {
+            ownTarget.set(null);
+            ownTargetText.set(HOME_TARGET_TEXT);
+            return;
+        }
+        boolean known = id >= 0 && id < Treasure.NAMES.size();
+        ownTarget.set(known ? Treasure.of(id) : null);
+        String name = next.name();
+        if (name == null || name.isBlank()) {
+            name = known ? Treasure.of(id).name() : UNKNOWN_TARGET_TEXT;
+        }
+        ownTargetText.set(name);
+    }
+
+    private static boolean isNewTurn(GameStateUpdateMessage.Data before,
+            GameStateUpdateMessage.Data after) {
+        return !before.currentTurnInfo().activePlayerId()
+                .equals(after.currentTurnInfo().activePlayerId())
+                || !before.currentTurnInfo().turnEndTime()
+                        .equals(after.currentTurnInfo().turnEndTime());
+    }
+
+    private String turnText(String playerId) {
+        if (playerId.equals(ownId)) {
+            return "Du bist am Zug.";
+        }
+        return nameOf(playerId) + " ist am Zug.";
+    }
+
+    private String nameOf(String playerId) {
+        return names.getOrDefault(playerId, "Ein Spieler");
+    }
+
+    private Instant serverNow() {
+        return clock.instant().plus(client.serverClockOffset());
+    }
+
+    private static Instant parseTime(String time) {
+        try {
+            return time == null ? null : Instant.parse(time);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static <K, V> void replace(ObservableMap<K, V> target, Map<K, V> values) {
+        target.keySet().retainAll(values.keySet());
+        values.forEach((key, value) -> {
+            if (!value.equals(target.get(key))) {
+                target.put(key, value);
+            }
+        });
     }
 }
