@@ -72,6 +72,10 @@ import javafx.collections.ObservableSet;
  *
  * <p>The client does not offer bonuses yet, so the bonus phase of the own turn
  * ({@code WAITING_FOR_BONUS_USE}) is skipped at once with {@code PASS_MOVE}, once per phase.
+ *
+ * <p>In the move phase the fields of {@code reachablePositions} are highlighted; choosing one
+ * sends {@code MOVE_FIGURE}, staying sends {@code PASS_MOVE} (A-10). If a server sends no
+ * reachable fields, the core computes them (A-33).
  */
 public final class GameViewModel {
 
@@ -114,6 +118,10 @@ public final class GameViewModel {
     static final String CONFIRM_PUSH_TEXT =
             "Vorschau: mit „Einschieben“ bestätigen oder einen anderen Pfeil wählen.";
 
+    /** Shown in the own move phase. */
+    static final String CHOOSE_FIELD_TEXT =
+            "Du bist am Zug: ein hervorgehobenes Feld anklicken oder stehen bleiben.";
+
     /** Shown after a command was sent until the server answers. */
     static final String WAITING_FOR_SERVER_TEXT = "Warte auf den Server …";
 
@@ -150,6 +158,7 @@ public final class GameViewModel {
     private final ReadOnlyObjectWrapper<Push> blockedPush = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyBooleanWrapper canRotate = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper canPush = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper canPass = new ReadOnlyBooleanWrapper();
     private final ObservableSet<Position> reachablePositions = FXCollections.observableSet();
     private final ReadOnlyStringWrapper statusText =
             new ReadOnlyStringWrapper(WAITING_FOR_STATE_TEXT);
@@ -173,6 +182,7 @@ public final class GameViewModel {
     /** Board and figures as the server sent them last; the shown ones may be a preview. */
     private Board serverBoard;
     private Map<PlayerColor, Position> serverFigures = Map.of();
+    private List<Position> serverReachable = List.of();
     /** Spare tile as the server sent it last. */
     private Tile serverSpare;
     /** Orientation of the spare tile as the server counts it, the base of {@code PUSH_TILE}. */
@@ -367,8 +377,18 @@ public final class GameViewModel {
     }
 
     /**
+     * Returns whether the own figure can stay where it is now ({@code PASS_MOVE}).
+     *
+     * @return read-only property, {@code true} in the own move phase
+     */
+    public ReadOnlyBooleanProperty canPassProperty() {
+        return canPass.getReadOnlyProperty();
+    }
+
+    /**
      * Returns the fields to highlight as reachable for the own figure: in the preview of a push
-     * the fields it could reach after the push (M-10).
+     * the fields it could reach after the push, in the move phase the fields it can move to
+     * (M-10, F-306).
      *
      * @return unmodifiable observable set of fields
      */
@@ -526,6 +546,41 @@ public final class GameViewModel {
     }
 
     /**
+     * Moves the own figure to a field ({@code MOVE_FIGURE}, F-306). Only possible in the own
+     * move phase and only to a highlighted field; choosing the own field stays there (A-10).
+     *
+     * @param field the field the player clicked
+     * @return {@code true} if the move was sent
+     */
+    public boolean chooseField(Position field) {
+        if (!canPass.get() || field == null) {
+            return false;
+        }
+        if (reachablePositions.contains(field)) {
+            if (client.moveFigure(GameStateMapper.coordinates(field))) {
+                startWaiting();
+                return true;
+            }
+            return false;
+        }
+        if (field.equals(serverFigures.get(ownColor.get()))) {
+            passMove();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Ends the move without moving the figure ({@code PASS_MOVE}, A-10). Only possible in the
+     * own move phase.
+     */
+    public void passMove() {
+        if (canPass.get() && client.passMove()) {
+            startWaiting();
+        }
+    }
+
+    /**
      * Recomputes the remaining times of turn and game from the current time. Called by the view
      * once a second.
      */
@@ -660,6 +715,8 @@ public final class GameViewModel {
         serverSpareRotation = state.board().spareTile().rotation();
         lastPush = state.board().lastPush() == null
                 ? null : GameStateMapper.push(state.board().lastPush());
+        serverReachable = turn.reachablePositions().stream()
+                .map(GameStateMapper::position).toList();
         blockedPush.set(lastPush == null
                 ? null : new Push(lastPush.index(), lastPush.direction().opposite()));
 
@@ -737,7 +794,7 @@ public final class GameViewModel {
         if (push == null) {
             board.set(serverBoard);
             replace(figurePositions, serverFigures);
-            reachablePositions.clear();
+            showMoveTargets();
             return;
         }
         try {
@@ -752,6 +809,18 @@ public final class GameViewModel {
             board.set(serverBoard);
             replace(figurePositions, serverFigures);
             reachablePositions.clear();
+        }
+    }
+
+    /** Marks the fields of the move phase: those of the server, or those of the core. */
+    private void showMoveTargets() {
+        if (phase.get() != Phase.MOVE) {
+            reachablePositions.clear();
+        } else if (serverReachable.isEmpty()) {
+            showReachable(serverBoard, serverFigures);
+        } else {
+            reachablePositions.retainAll(serverReachable);
+            reachablePositions.addAll(serverReachable);
         }
     }
 
@@ -795,6 +864,7 @@ public final class GameViewModel {
         boolean pushing = phase.get() == Phase.PUSH && !waitingForServer.get();
         canRotate.set(pushing);
         canPush.set(pushing && selectedPush.get() != null);
+        canPass.set(phase.get() == Phase.MOVE && !waitingForServer.get());
         statusText.set(status());
     }
 
@@ -807,7 +877,8 @@ public final class GameViewModel {
         }
         return switch (phase.get()) {
             case PUSH -> selectedPush.get() == null ? CHOOSE_PUSH_TEXT : CONFIRM_PUSH_TEXT;
-            case MOVE, WAITING -> turnText(lastState.currentTurnInfo().activePlayerId());
+            case MOVE -> CHOOSE_FIELD_TEXT;
+            case WAITING -> turnText(lastState.currentTurnInfo().activePlayerId());
         };
     }
 
