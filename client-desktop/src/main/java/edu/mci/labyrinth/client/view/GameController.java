@@ -11,21 +11,32 @@ import java.util.List;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.beans.binding.Bindings;
+import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
 import javafx.fxml.FXML;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
 /**
- * Binds the game view to its view model (F-305).
+ * Binds the game view to its view model (F-305, F-306).
  *
- * <p>A timeline refreshes the remaining times once a second until {@link #stop()} is called.
+ * <p>The spare tile is turned with the buttons beside it or by clicking it. A click on an arrow
+ * shows the preview of the push, a second click on the same arrow or "Einschieben" pushes. In
+ * the move phase a click on a highlighted field moves the figure. A timeline refreshes the
+ * remaining times once a second until {@link #stop()} is called.
  */
 final class GameController {
+
+    private static final double ICON_SIZE = 18;
 
     private final GameViewModel viewModel;
     private final BoardView boardView = new BoardView();
@@ -40,6 +51,18 @@ final class GameController {
     private Label targetName;
     @FXML
     private Canvas spareCanvas;
+    @FXML
+    private Button rotateButton;
+    @FXML
+    private Button rotateBackButton;
+    @FXML
+    private VBox turnCard;
+    @FXML
+    private Label statusLabel;
+    @FXML
+    private Button pushButton;
+    @FXML
+    private Button passButton;
     @FXML
     private Label turnTimeLabel;
     @FXML
@@ -73,6 +96,19 @@ final class GameController {
         targetName.textProperty().bind(viewModel.ownTargetTextProperty());
         drawSpareTile(viewModel.spareTileProperty().get());
         viewModel.spareTileProperty().addListener((obs, old, tile) -> drawSpareTile(tile));
+        spareCanvas.setOnMouseClicked(event -> viewModel.rotateSpareTile());
+        spareCanvas.cursorProperty().bind(Bindings.when(
+                viewModel.canRotateProperty()).then(Cursor.HAND).otherwise(Cursor.DEFAULT));
+        rotateButton.setGraphic(rotateIcon(true));
+        rotateBackButton.setGraphic(rotateIcon(false));
+        rotateButton.disableProperty().bind(viewModel.canRotateProperty().not());
+        rotateBackButton.disableProperty().bind(viewModel.canRotateProperty().not());
+
+        statusLabel.textProperty().bind(viewModel.statusTextProperty());
+        pushButton.disableProperty().bind(viewModel.canPushProperty().not());
+        passButton.disableProperty().bind(viewModel.canPassProperty().not());
+        showOwnTurn(viewModel.phaseProperty().get());
+        viewModel.phaseProperty().addListener((obs, old, phase) -> showOwnTurn(phase));
 
         turnTimeLabel.textProperty().bind(viewModel.turnTimeTextProperty());
         gameTimeLabel.textProperty().bind(viewModel.gameTimeTextProperty());
@@ -86,6 +122,9 @@ final class GameController {
                 (MapChangeListener<Object, Object>) change -> playerList.refresh());
         viewModel.currentPlayerProperty().addListener((obs, old, color) -> playerList.refresh());
         eventList.setItems(viewModel.events());
+        eventList.setCellFactory(list -> new WrappingCell());
+        viewModel.events().addListener((ListChangeListener<String>) change ->
+                eventList.scrollTo(viewModel.events().size() - 1));
 
         clock.setCycleCount(Animation.INDEFINITE);
         clock.play();
@@ -100,6 +139,19 @@ final class GameController {
 
     private void refreshTimes() {
         viewModel.refreshTimes();
+    }
+
+    private void showOwnTurn(GameViewModel.Phase phase) {
+        turnCard.getStyleClass().remove("own-turn");
+        if (phase != GameViewModel.Phase.WAITING) {
+            turnCard.getStyleClass().add("own-turn");
+        }
+    }
+
+    private static Canvas rotateIcon(boolean clockwise) {
+        Canvas icon = new Canvas(ICON_SIZE, ICON_SIZE);
+        TilePainter.paintRotateIcon(icon.getGraphicsContext2D(), ICON_SIZE, clockwise);
+        return icon;
     }
 
     /** A click on the chosen arrow pushes, a click on another one shows its preview. */
@@ -150,7 +202,42 @@ final class GameController {
     }
 
     @FXML
+    private void rotate() {
+        viewModel.rotateSpareTile();
+    }
+
+    @FXML
+    private void rotateBack() {
+        viewModel.rotateSpareTileBack();
+    }
+
+    @FXML
+    private void push() {
+        viewModel.confirmPush();
+    }
+
+    @FXML
+    private void pass() {
+        viewModel.passMove();
+    }
+
+    @FXML
     private void leave() {
         viewModel.leave();
+    }
+
+    /** List entry whose text wraps instead of being cut at the width of the list. */
+    private static final class WrappingCell extends ListCell<String> {
+
+        WrappingCell() {
+            setWrapText(true);
+            setPrefWidth(0);
+        }
+
+        @Override
+        protected void updateItem(String text, boolean empty) {
+            super.updateItem(text, empty);
+            setText(empty ? null : text);
+        }
     }
 }

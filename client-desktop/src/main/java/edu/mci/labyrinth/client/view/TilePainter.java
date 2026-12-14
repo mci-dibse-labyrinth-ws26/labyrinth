@@ -8,6 +8,7 @@ import edu.mci.labyrinth.core.Treasure;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.ArcType;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
@@ -249,5 +250,26 @@ final class TilePainter {
         g.setLineDashes(size * 0.08, size * 0.06);
         g.strokeOval(x + size / 2 - r, y + size / 2 - r, 2 * r, 2 * r);
         g.setLineDashes((double[]) null);
+    }
+
+    static void paintRotateIcon(GraphicsContext g, double size, boolean clockwise) {
+        double c = size / 2;
+        double r = size * 0.3;
+        g.clearRect(0, 0, size, size);
+        g.setStroke(ARROW);
+        g.setFill(ARROW);
+        g.setLineWidth(Math.max(1.5, size * 0.1));
+        // Three quarters of a circle, open at the top; the head sits at the end of the turn.
+        g.strokeArc(c - r, c - r, 2 * r, 2 * r, 135, 270, ArcType.OPEN);
+        double end = Math.toRadians(clockwise ? 135 : 45);
+        double px = c + r * Math.cos(end);
+        double py = c - r * Math.sin(end);
+        double dx = clockwise ? Math.sin(end) : -Math.sin(end);
+        double dy = clockwise ? Math.cos(end) : -Math.cos(end);
+        double length = size * 0.3;
+        double half = size * 0.2;
+        g.fillPolygon(
+                new double[] {px + dx * length, px - dy * half, px + dy * half},
+                new double[] {py + dy * length, py + dx * half, py - dx * half}, 3);
     }
 }
