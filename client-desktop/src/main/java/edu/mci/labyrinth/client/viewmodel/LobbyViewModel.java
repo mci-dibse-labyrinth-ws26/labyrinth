@@ -66,6 +66,7 @@ public final class LobbyViewModel {
     private final ReadOnlyBooleanWrapper admin = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper waitingForStart = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper canStart = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper connected = new ReadOnlyBooleanWrapper();
     private final ReadOnlyStringWrapper errorMessage = new ReadOnlyStringWrapper("");
 
     private final IntegerProperty rows = new SimpleIntegerProperty(Board.DEFAULT_SIZE);
@@ -99,6 +100,7 @@ public final class LobbyViewModel {
         this.gameFactory = Objects.requireNonNull(gameFactory, "Game factory");
 
         showPlayers();
+        connected.set(isConnected(client.stateProperty().get()));
         errorMessage.set(client.errorMessageProperty().get());
         canStart.bind(admin.getReadOnlyProperty()
                 .and(client.canStartProperty())
@@ -147,6 +149,15 @@ public final class LobbyViewModel {
      */
     public ReadOnlyBooleanProperty canStartProperty() {
         return canStart.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns whether the client is still connected to the game server.
+     *
+     * @return read-only property, {@code false} once the connection is lost
+     */
+    public ReadOnlyBooleanProperty connectedProperty() {
+        return connected.getReadOnlyProperty();
     }
 
     /**
@@ -304,12 +315,17 @@ public final class LobbyViewModel {
     }
 
     private void onStateChanged(State state) {
+        connected.set(isConnected(state));
         if (state == State.IN_GAME) {
             waitingForStart.set(false);
             openGame(client.gameStartProperty().get());
         } else if (state != State.IN_LOBBY) {
             waitingForStart.set(false);
         }
+    }
+
+    private static boolean isConnected(State state) {
+        return state == State.IN_LOBBY || state == State.IN_GAME;
     }
 
     private void onError(String text) {

@@ -248,8 +248,11 @@ class LobbyViewModelTest {
     void showsALostConnection() {
         LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
 
+        assertTrue(viewModel.connectedProperty().get());
+
         server.closeByServer();
 
+        assertFalse(viewModel.connectedProperty().get());
         assertEquals(ErrorTexts.CONNECTION_LOST, viewModel.errorMessageProperty().get());
         assertTrue(viewModel.players().isEmpty());
         assertFalse(viewModel.canStartProperty().get());
