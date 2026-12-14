@@ -5,6 +5,8 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
@@ -12,11 +14,36 @@
 <?import javafx.scene.layout.VBox?>
 
 <!-- Game view: board with insertion arrows, own target, spare tile, input of the own turn,
-     times, players and events (F-305, F-306). -->
+     times, players and events (F-305, F-306); after the game the ranking (F-310). -->
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             styleClass="screen, game-screen">
     <center>
-        <StackPane fx:id="boardContainer" styleClass="board-area" minWidth="0" minHeight="0"/>
+        <StackPane fx:id="boardContainer" styleClass="board-area" minWidth="0" minHeight="0">
+            <StackPane fx:id="resultPane" styleClass="result-pane" visible="false"
+                       managed="false">
+                <VBox styleClass="card, result-card" maxWidth="860" maxHeight="-Infinity">
+                    <Label text="Spielende" styleClass="title"/>
+                    <Label fx:id="resultLabel" styleClass="subtitle" wrapText="true"
+                           minHeight="-Infinity"/>
+                    <TableView fx:id="rankingTable" minHeight="-Infinity">
+                        <columns>
+                            <TableColumn fx:id="rankColumn" text="Rang" prefWidth="54"/>
+                            <TableColumn fx:id="nameColumn" text="Spieler" prefWidth="170"/>
+                            <TableColumn fx:id="scoreColumn" text="Punkte" prefWidth="70"/>
+                            <TableColumn fx:id="treasuresColumn" text="Schätze" prefWidth="74"/>
+                            <TableColumn fx:id="stepsColumn" text="Schritte" prefWidth="74"/>
+                            <TableColumn fx:id="pushesColumn" text="Geschoben" prefWidth="90"/>
+                            <TableColumn fx:id="blockedColumn" text="Blockiert" prefWidth="82"/>
+                            <TableColumn fx:id="achievementsColumn" text="Achievements"
+                                         prefWidth="196"/>
+                        </columns>
+                    </TableView>
+                    <HBox styleClass="button-row">
+                        <Button text="Zur Serverauswahl" onAction="#leave" defaultButton="true"/>
+                    </HBox>
+                </VBox>
+            </StackPane>
+        </StackPane>
     </center>
     <right>
         <VBox styleClass="sidebar" prefWidth="300" minWidth="280">
@@ -74,7 +101,7 @@
             </HBox>
             <VBox styleClass="card, compact">
                 <Label text="Spieler" styleClass="section"/>
-                <ListView fx:id="playerList" prefHeight="150" minHeight="110"/>
+                <ListView fx:id="playerList" prefHeight="176" minHeight="96"/>
             </VBox>
             <VBox styleClass="card, compact" VBox.vgrow="ALWAYS">
                 <Label text="Ereignisse" styleClass="section"/>

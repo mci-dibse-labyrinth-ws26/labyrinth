@@ -103,16 +103,22 @@ class GameEventTextsTest {
     }
 
     @Test
+    @Tag("F-310")
     @Tag("F-314")
     void explainsTheEndOfTheGameAndKeepsUnknownReasonsGeneral() {
-        assertEquals("Julia hat alle Schätze gefunden und ist zurück in der Startecke.",
-                GameEventTexts.gameOver("HOME_REACHED_ALL_TREASURES", "Julia"));
-        assertEquals("Die Spielzeit ist abgelaufen.", GameEventTexts.gameOver("TIME_UP", "x"));
-        assertEquals("Es sind zu wenige Spieler übrig.",
-                GameEventTexts.gameOver("TOO_FEW_PLAYERS", "x"));
-        assertEquals("Der Spielleiter hat die Partie abgebrochen.",
-                GameEventTexts.gameOver("ADMIN_ABORT", "x"));
-        assertEquals("Die Partie ist beendet.", GameEventTexts.gameOver("METEOR", "x"));
-        assertFalse(GameEventTexts.gameOver("METEOR", "x").contains("METEOR"));
+        assertEquals("Anna hat alle Schätze gefunden und ist zurück in der Startecke.",
+                GameEventTexts.result("HOME_REACHED_ALL_TREASURES", "Anna", false));
+        assertEquals("Du hast alle Schätze gefunden und bist zurück in deiner Startecke. "
+                + "Du hast gewonnen!",
+                GameEventTexts.result("HOME_REACHED_ALL_TREASURES", "Julia", true));
+        assertEquals("Die Spielzeit ist abgelaufen. Gewonnen hat Anna.",
+                GameEventTexts.result("TIME_UP", "Anna", false));
+        assertEquals("Es sind zu wenige Spieler übrig. Du hast gewonnen!",
+                GameEventTexts.result("TOO_FEW_PLAYERS", "Julia", true));
+        assertEquals("Der Spielleiter hat die Partie abgebrochen. Gewonnen hat Anna.",
+                GameEventTexts.result("ADMIN_ABORT", "Anna", false));
+        assertEquals("Die Partie ist beendet. Gewonnen hat Anna.",
+                GameEventTexts.result("METEOR", "Anna", false));
+        assertFalse(GameEventTexts.result("METEOR", "Anna", false).contains("METEOR"));
     }
 }

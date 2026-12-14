@@ -233,20 +233,23 @@ public final class GameEventTexts {
     }
 
     /**
-     * Returns the reason for the end of the game ({@code GAME_OVER}).
+     * Returns why the game ended and who won ({@code GAME_OVER}).
      *
      * @param reason reason sent by the server, for example {@code TIME_UP}
      * @param winner name of the winner
-     * @return for example {@code Die Spielzeit ist abgelaufen.}
+     * @param own whether the own player won
+     * @return for example {@code Die Spielzeit ist abgelaufen. Gewonnen hat Anna.}
      */
-    public static String gameOver(String reason, String winner) {
+    public static String result(String reason, String winner, boolean own) {
+        String won = own ? "Du hast gewonnen!" : "Gewonnen hat " + winner + ".";
         return switch (reason) {
-            case "HOME_REACHED_ALL_TREASURES" ->
-                    winner + " hat alle Schätze gefunden und ist zurück in der Startecke.";
-            case "TIME_UP" -> "Die Spielzeit ist abgelaufen.";
-            case "TOO_FEW_PLAYERS" -> "Es sind zu wenige Spieler übrig.";
-            case "ADMIN_ABORT" -> "Der Spielleiter hat die Partie abgebrochen.";
-            default -> "Die Partie ist beendet.";
+            case "HOME_REACHED_ALL_TREASURES" -> own
+                    ? "Du hast alle Schätze gefunden und bist zurück in deiner Startecke. " + won
+                    : winner + " hat alle Schätze gefunden und ist zurück in der Startecke.";
+            case "TIME_UP" -> "Die Spielzeit ist abgelaufen. " + won;
+            case "TOO_FEW_PLAYERS" -> "Es sind zu wenige Spieler übrig. " + won;
+            case "ADMIN_ABORT" -> "Der Spielleiter hat die Partie abgebrochen. " + won;
+            default -> "Die Partie ist beendet. " + won;
         };
     }
 

@@ -24,6 +24,7 @@ import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusUsedMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
+import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
@@ -33,6 +34,7 @@ import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
+import edu.mci.labyrinth.protocol.model.RankingEntry;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.time.Duration;
 import java.time.Instant;
@@ -89,6 +91,9 @@ import javafx.collections.ObservableSet;
  * <p>The event list names every event of the game in German (F-308, {@link GameEventTexts}):
  * the messages of the server, and pushes and moves, which the client reads from the difference
  * between two game states. A rejected command is shown as message until the next action.
+ *
+ * <p>With {@code GAME_OVER} the input ends and the ranking with the key figures of every player
+ * is shown (F-310).
  */
 public final class GameViewModel {
 
@@ -102,7 +107,10 @@ public final class GameViewModel {
         PUSH,
 
         /** The own player moves the figure or stays. */
-        MOVE
+        MOVE,
+
+        /** The game is over; the ranking is shown. */
+        OVER
     }
 
     /**
@@ -137,6 +145,9 @@ public final class GameViewModel {
 
     /** Shown after a command was sent until the server answers. */
     static final String WAITING_FOR_SERVER_TEXT = "Warte auf den Server …";
+
+    /** Shown once the game is over. */
+    static final String GAME_OVER_TEXT = "Die Partie ist beendet.";
 
     /** Largest number of entries in the event list; older ones are dropped. */
     static final int MAX_EVENTS = 200;
@@ -189,9 +200,14 @@ public final class GameViewModel {
     private final ReadOnlyStringWrapper gameTimeText = new ReadOnlyStringWrapper();
     private final ObservableList<String> events = FXCollections.observableArrayList();
     private final ReadOnlyStringWrapper errorMessage = new ReadOnlyStringWrapper("");
+    private final ReadOnlyBooleanWrapper gameOver = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyStringWrapper resultText = new ReadOnlyStringWrapper("");
+    private final ObservableList<RankingRow> ranking = FXCollections.observableArrayList();
 
     /** Names of all players seen in this game by id, kept for players who left. */
     private final Map<String, String> names = new HashMap<>();
+    /** Colors of all players seen in this game by id, kept for players who left. */
+    private final Map<String, PlayerColor> colors = new HashMap<>();
     private final Instant gameEnd;
     private Instant turnEnd;
     private GameStateUpdateMessage.Data lastState;
@@ -259,6 +275,9 @@ public final class GameViewModel {
         }
         if (client.nextTreasureProperty().get() != null) {
             showTarget(client.nextTreasureProperty().get());
+        }
+        if (client.gameOverProperty().get() != null) {
+            showResult(client.gameOverProperty().get());
         }
         refreshTimes();
         client.addMessageListener(messageListener);
@@ -516,6 +535,34 @@ public final class GameViewModel {
     }
 
     /**
+     * Returns whether the game is over ({@code GAME_OVER}).
+     *
+     * @return read-only property, {@code true} once the ranking is known
+     */
+    public ReadOnlyBooleanProperty gameOverProperty() {
+        return gameOver.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns why the game ended and who won (F-310).
+     *
+     * @return read-only property of the German text, empty while the game runs
+     */
+    public ReadOnlyStringProperty resultTextProperty() {
+        return resultText.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the final ranking with the key figures of every player, in the order of the
+     * server (F-310).
+     *
+     * @return observable list of lines, empty while the game runs
+     */
+    public ObservableList<RankingRow> ranking() {
+        return ranking;
+    }
+
+    /**
      * Returns where the spare tile can be pushed in, shown as arrows around the board.
      *
      * @return unmodifiable list of pushes
@@ -729,6 +776,8 @@ public final class GameViewModel {
             addEvent(GameEventTexts.playerRemoved(nameOf(id), isOwn(id), removed.data().reason()));
         } else if (message instanceof PlayerUpdatedMessage updated) {
             showPlayerUpdate(updated.data());
+        } else if (message instanceof GameOverMessage over) {
+            showResult(over.data());
         } else {
             showBonusEvent(message);
         }
@@ -848,6 +897,7 @@ public final class GameViewModel {
         for (GamePlayer player : state.players()) {
             PlayerColor color = GameStateMapper.color(player.playerColor());
             names.put(player.playerId(), player.username());
+            colors.put(player.playerId(), color);
             figures.put(color, GameStateMapper.position(player.currentPosition()));
             homes.put(color, GameStateMapper.position(player.homePosition()));
             treasures.put(color, player.remainingTreasureCount());
@@ -868,9 +918,12 @@ public final class GameViewModel {
         replace(bonusInventory, bonuses);
         players.setAll(infos);
         currentPlayer.set(active);
-        turnEnd = parseTime(turn.turnEndTime());
+        turnEnd = gameOver.get() ? null : parseTime(turn.turnEndTime());
         refreshTimes();
-        if (!turn.activePlayerId().equals(ownId)) {
+        if (gameOver.get()) {
+            phase.set(Phase.OVER);
+            currentPlayer.set(null);
+        } else if (!turn.activePlayerId().equals(ownId)) {
             phase.set(Phase.WAITING);
         } else if (turn.turnState() == TurnState.WAITING_FOR_PUSH) {
             phase.set(Phase.PUSH);
@@ -903,6 +956,35 @@ public final class GameViewModel {
         if (client.passMove()) {
             startWaiting();
         }
+    }
+
+    /** Ends the input and shows how the game ended (F-310). */
+    private void showResult(GameOverMessage.Data result) {
+        List<RankingRow> rows = new ArrayList<>();
+        for (RankingEntry entry : result.ranking()) {
+            names.putIfAbsent(entry.playerId(), entry.username());
+            rows.add(new RankingRow(entry.rank(), entry.username(), colors.get(entry.playerId()),
+                    isOwn(entry.playerId()), entry.totalScore(),
+                    entry.stats().treasuresCollected(), entry.stats().stepsTaken(),
+                    entry.stats().tilesPushed(), entry.stats().blockedPaths(),
+                    String.join(", ", entry.stats().achievements())));
+        }
+        ranking.setAll(rows);
+        String winner = result.winnerPlayerId();
+        resultText.set(GameEventTexts.result(result.reason(), nameOf(winner), isOwn(winner)));
+        gameOver.set(true);
+        phase.set(Phase.OVER);
+        currentPlayer.set(null);
+        errorMessage.set("");
+        selectedPush.set(null);
+        sentInPhase = null;
+        waitingForServer.set(false);
+        turnEnd = null;
+        refreshTimes();
+        showBoard();
+        reachablePositions.clear();
+        updateInput();
+        addEvent("Spielende: " + resultText.get());
     }
 
     /** Shows the board of the server, or the preview of the chosen push on it. */
@@ -992,6 +1074,9 @@ public final class GameViewModel {
     }
 
     private String status() {
+        if (gameOver.get()) {
+            return GAME_OVER_TEXT;
+        }
         if (lastState == null) {
             return WAITING_FOR_STATE_TEXT;
         }
@@ -1002,6 +1087,7 @@ public final class GameViewModel {
             case PUSH -> selectedPush.get() == null ? CHOOSE_PUSH_TEXT : CONFIRM_PUSH_TEXT;
             case MOVE -> CHOOSE_FIELD_TEXT;
             case WAITING -> turnText(lastState.currentTurnInfo().activePlayerId());
+            case OVER -> GAME_OVER_TEXT;
         };
     }
 

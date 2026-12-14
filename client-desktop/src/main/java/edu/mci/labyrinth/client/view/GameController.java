@@ -2,16 +2,19 @@ package edu.mci.labyrinth.client.view;
 
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.viewmodel.GameViewModel;
+import edu.mci.labyrinth.client.viewmodel.RankingRow;
 import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Tile;
 import edu.mci.labyrinth.core.Treasure;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
 import javafx.fxml.FXML;
@@ -22,6 +25,10 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
@@ -31,12 +38,16 @@ import javafx.util.Duration;
  *
  * <p>The spare tile is turned with the buttons beside it or by clicking it. A click on an arrow
  * shows the preview of the push, a second click on the same arrow or "Einschieben" pushes. In
- * the move phase a click on a highlighted field moves the figure. A timeline refreshes the
- * remaining times once a second until {@link #stop()} is called.
+ * the move phase a click on a highlighted field moves the figure. After the game the ranking
+ * lies over the board (F-310). A timeline refreshes the remaining times once a second until
+ * {@link #stop()} is called.
  */
 final class GameController {
 
     private static final double ICON_SIZE = 18;
+
+    /** Height of one line of the ranking. */
+    private static final double RANKING_ROW = 28;
 
     private final GameViewModel viewModel;
     private final BoardView boardView = new BoardView();
@@ -45,6 +56,28 @@ final class GameController {
 
     @FXML
     private StackPane boardContainer;
+    @FXML
+    private StackPane resultPane;
+    @FXML
+    private Label resultLabel;
+    @FXML
+    private TableView<RankingRow> rankingTable;
+    @FXML
+    private TableColumn<RankingRow, Integer> rankColumn;
+    @FXML
+    private TableColumn<RankingRow, String> nameColumn;
+    @FXML
+    private TableColumn<RankingRow, Integer> scoreColumn;
+    @FXML
+    private TableColumn<RankingRow, Integer> treasuresColumn;
+    @FXML
+    private TableColumn<RankingRow, Integer> stepsColumn;
+    @FXML
+    private TableColumn<RankingRow, Integer> pushesColumn;
+    @FXML
+    private TableColumn<RankingRow, Integer> blockedColumn;
+    @FXML
+    private TableColumn<RankingRow, String> achievementsColumn;
     @FXML
     private Label targetBadge;
     @FXML
@@ -91,7 +124,7 @@ final class GameController {
         boardView.targetProperty().bind(viewModel.ownTargetProperty());
         boardView.setOnInsertionClicked(this::insertionClicked);
         boardView.setOnFieldClicked(viewModel::chooseField);
-        boardContainer.getChildren().add(boardView);
+        boardContainer.getChildren().add(0, boardView);
 
         showTarget(viewModel.ownTargetProperty().get());
         viewModel.ownTargetProperty().addListener((obs, old, target) -> showTarget(target));
@@ -131,6 +164,23 @@ final class GameController {
         viewModel.events().addListener((ListChangeListener<String>) change ->
                 eventList.scrollTo(viewModel.events().size() - 1));
 
+        resultPane.visibleProperty().bind(viewModel.gameOverProperty());
+        resultPane.managedProperty().bind(viewModel.gameOverProperty());
+        resultLabel.textProperty().bind(viewModel.resultTextProperty());
+        rankingTable.setItems(viewModel.ranking());
+        rankingTable.setFixedCellSize(RANKING_ROW);
+        rankingTable.prefHeightProperty().bind(Bindings.size(viewModel.ranking())
+                .multiply(RANKING_ROW).add(RANKING_ROW + 6));
+        column(rankColumn, RankingRow::rank);
+        column(nameColumn, this::rankedName);
+        column(scoreColumn, RankingRow::score);
+        column(treasuresColumn, RankingRow::treasures);
+        column(stepsColumn, RankingRow::steps);
+        column(pushesColumn, RankingRow::tilesPushed);
+        column(blockedColumn, RankingRow::blockedPaths);
+        column(achievementsColumn, RankingRow::achievements);
+        achievementsColumn.setCellFactory(list -> new AchievementsCell());
+
         clock.setCycleCount(Animation.INDEFINITE);
         clock.play();
     }
@@ -148,9 +198,24 @@ final class GameController {
 
     private void showOwnTurn(GameViewModel.Phase phase) {
         turnCard.getStyleClass().remove("own-turn");
-        if (phase != GameViewModel.Phase.WAITING) {
+        if (phase == GameViewModel.Phase.PUSH || phase == GameViewModel.Phase.MOVE) {
             turnCard.getStyleClass().add("own-turn");
         }
+    }
+
+    private static <T> void column(TableColumn<RankingRow, T> column,
+            Function<RankingRow, T> value) {
+        column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(
+                value.apply(cell.getValue())));
+        column.setSortable(false);
+    }
+
+    private String rankedName(RankingRow row) {
+        String name = row.name();
+        if (row.color() != null) {
+            name += " (" + GameViewModel.colorName(row.color()) + ")";
+        }
+        return row.own() ? name + " · du" : name;
     }
 
     private static Canvas rotateIcon(boolean clockwise) {
@@ -243,6 +308,18 @@ final class GameController {
         protected void updateItem(String text, boolean empty) {
             super.updateItem(text, empty);
             setText(empty ? null : text);
+        }
+    }
+
+    /** Cell of the achievements that shows the whole list as tooltip, since it may be long. */
+    private static final class AchievementsCell extends TableCell<RankingRow, String> {
+
+        @Override
+        protected void updateItem(String text, boolean empty) {
+            super.updateItem(text, empty);
+            boolean blank = empty || text == null || text.isEmpty();
+            setText(blank ? null : text);
+            setTooltip(blank ? null : new Tooltip(text));
         }
     }
 }
