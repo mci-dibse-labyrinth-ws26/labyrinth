@@ -46,7 +46,7 @@
         </StackPane>
     </center>
     <right>
-        <VBox styleClass="sidebar" prefWidth="300" minWidth="280">
+        <VBox styleClass="sidebar" prefWidth="330" minWidth="290">
             <BorderPane.margin>
                 <Insets left="12"/>
             </BorderPane.margin>
@@ -80,6 +80,16 @@
                 </VBox>
             </HBox>
             <VBox fx:id="turnCard" styleClass="card, compact">
+                <HBox spacing="24">
+                    <VBox>
+                        <Label text="Zug" styleClass="hint"/>
+                        <Label fx:id="turnTimeLabel" styleClass="time"/>
+                    </VBox>
+                    <VBox>
+                        <Label text="Restspielzeit" styleClass="hint"/>
+                        <Label fx:id="gameTimeLabel" styleClass="time"/>
+                    </VBox>
+                </HBox>
                 <Label fx:id="statusLabel" styleClass="status" wrapText="true" minHeight="-Infinity"/>
                 <HBox spacing="8">
                     <Button fx:id="pushButton" text="Einschieben" onAction="#push"
@@ -89,19 +99,9 @@
                 </HBox>
                 <Label fx:id="errorLabel" styleClass="error" wrapText="true" minHeight="-Infinity"/>
             </VBox>
-            <HBox styleClass="card, compact" spacing="24">
-                <VBox>
-                    <Label text="Zug" styleClass="hint"/>
-                    <Label fx:id="turnTimeLabel" styleClass="time"/>
-                </VBox>
-                <VBox>
-                    <Label text="Restspielzeit" styleClass="hint"/>
-                    <Label fx:id="gameTimeLabel" styleClass="time"/>
-                </VBox>
-            </HBox>
             <VBox styleClass="card, compact">
                 <Label text="Spieler" styleClass="section"/>
-                <ListView fx:id="playerList" prefHeight="176" minHeight="96"/>
+                <ListView fx:id="playerList" prefHeight="174" minHeight="174"/>
             </VBox>
             <VBox styleClass="card, compact" VBox.vgrow="ALWAYS">
                 <Label text="Ereignisse" styleClass="section"/>
