@@ -1,7 +1,7 @@
 package edu.mci.labyrinth.client.view;
 
+import edu.mci.labyrinth.client.directory.ServerListResult;
 import edu.mci.labyrinth.client.model.ClientSession;
-import edu.mci.labyrinth.client.model.ServerEntry;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
 import edu.mci.labyrinth.client.net.GameServerClient;
@@ -13,10 +13,11 @@ import edu.mci.labyrinth.client.viewmodel.LoginViewModel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.function.Supplier;
+import java.util.concurrent.Executor;
+import java.util.function.Function;
+import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 
@@ -34,7 +35,8 @@ public final class ScreenLoader {
 
     private final Navigator navigator;
     private final ClientSession session;
-    private final Supplier<List<ServerEntry>> serverSource;
+    private final Function<String, ServerListResult> serverSource;
+    private final Executor background;
     private final GameServerClient client;
 
     /** Releases the view model of the screen shown last. */
@@ -45,15 +47,18 @@ public final class ScreenLoader {
      *
      * @param navigator navigation passed to every view model
      * @param session shared state passed to every view model
-     * @param serverSource delivers the server list of the connection screen, for example
-     *     {@code DirectoryServerList::fetchServers}
+     * @param serverSource asks the directory at an address for the server list of the
+     *     connection screen
+     * @param background runs slow requests such as the one to the directory
      * @param client connection to the game server, shared by all view models
      */
     public ScreenLoader(Navigator navigator, ClientSession session,
-            Supplier<List<ServerEntry>> serverSource, GameServerClient client) {
+            Function<String, ServerListResult> serverSource, Executor background,
+            GameServerClient client) {
         this.navigator = Objects.requireNonNull(navigator, "Navigator");
         this.session = Objects.requireNonNull(session, "Session");
         this.serverSource = Objects.requireNonNull(serverSource, "Server source");
+        this.background = Objects.requireNonNull(background, "Background executor");
         this.client = Objects.requireNonNull(client, "Client");
     }
 
@@ -68,8 +73,8 @@ public final class ScreenLoader {
         releaseCurrent.run();
         releaseCurrent = () -> { };
         Object controller = switch (screen) {
-            case CONNECTION -> new ConnectionController(
-                    new ConnectionViewModel(navigator, session, serverSource));
+            case CONNECTION -> new ConnectionController(new ConnectionViewModel(
+                    navigator, session, serverSource, background, Platform::runLater));
             case LOGIN -> {
                 LoginViewModel viewModel = new LoginViewModel(navigator, session, client);
                 releaseCurrent = viewModel::dispose;

@@ -1,6 +1,7 @@
 package edu.mci.labyrinth.client.directory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -12,7 +13,9 @@ import edu.mci.labyrinth.protocol.directory.ServerStatus;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,6 +118,36 @@ class DirectoryServerListTest {
     @Tag("F-105")
     void givesEmptyListForInvalidAddress() {
         assertTrue(new DirectoryServerList("not a url").fetchServers().isEmpty());
+    }
+
+    @Test
+    @Tag("F-104")
+    void reportsAnAnsweringDirectory() {
+        DirectoryServerList list = new DirectoryServerList(
+                startWith(new FixedAnswer(200, "[]")), HttpClient.newHttpClient());
+
+        ServerListResult result = list.fetch();
+
+        assertTrue(result.reachable());
+        assertTrue(result.servers().isEmpty());
+    }
+
+    @Test
+    @Tag("F-308")
+    void reportsADirectoryThatCannotBeUsed() {
+        assertFalse(new DirectoryServerList(startWith(new FixedAnswer(500, ""))).fetch()
+                .reachable());
+        assertFalse(new DirectoryServerList("not a url").fetch().reachable());
+    }
+
+    @Test
+    void copiesTheServersOfAResult() {
+        List<ServerEntry> servers = new ArrayList<>();
+        ServerListResult result = ServerListResult.of(servers);
+        servers.add(ServerEntry.direct("localhost", 9000));
+
+        assertTrue(result.servers().isEmpty());
+        assertTrue(ServerListResult.unreachable().servers().isEmpty());
     }
 
     @Test
