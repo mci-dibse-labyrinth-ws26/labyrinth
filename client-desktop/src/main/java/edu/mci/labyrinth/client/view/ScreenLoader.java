@@ -4,6 +4,7 @@ import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.model.ServerEntry;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.client.testdata.SampleData;
 import edu.mci.labyrinth.client.viewmodel.ConnectionViewModel;
 import edu.mci.labyrinth.client.viewmodel.GameViewModel;
@@ -23,8 +24,9 @@ import javafx.scene.Parent;
  * Creates the view of a screen: a new view model, its controller and the FXML layout.
  *
  * <p>Every visit of a screen gets a fresh view model, which reads the shared state from the
- * {@link ClientSession}. The server list comes from the directory (F-104); the other data
- * sources are test data until the network tickets follow.
+ * {@link ClientSession} and talks to the game server through the {@link GameServerClient}.
+ * The view model of the screen shown before is released, so it no longer reacts to the
+ * client. The server list comes from the directory (F-104).
  */
 public final class ScreenLoader {
 
@@ -33,16 +35,10 @@ public final class ScreenLoader {
     private final Navigator navigator;
     private final ClientSession session;
     private final Supplier<List<ServerEntry>> serverSource;
+    private final GameServerClient client;
 
-    /**
-     * Creates a loader whose connection screen shows the sample servers. Used by tests.
-     *
-     * @param navigator navigation passed to every view model
-     * @param session shared state passed to every view model
-     */
-    public ScreenLoader(Navigator navigator, ClientSession session) {
-        this(navigator, session, SampleData::servers);
-    }
+    /** Releases the view model of the screen shown last. */
+    private Runnable releaseCurrent = () -> { };
 
     /**
      * Creates a loader for the views of one client window.
@@ -51,26 +47,34 @@ public final class ScreenLoader {
      * @param session shared state passed to every view model
      * @param serverSource delivers the server list of the connection screen, for example
      *     {@code DirectoryServerList::fetchServers}
+     * @param client connection to the game server, shared by all view models
      */
     public ScreenLoader(Navigator navigator, ClientSession session,
-            Supplier<List<ServerEntry>> serverSource) {
+            Supplier<List<ServerEntry>> serverSource, GameServerClient client) {
         this.navigator = Objects.requireNonNull(navigator, "Navigator");
         this.session = Objects.requireNonNull(session, "Session");
         this.serverSource = Objects.requireNonNull(serverSource, "Server source");
+        this.client = Objects.requireNonNull(client, "Client");
     }
 
     /**
-     * Loads the view of a screen.
+     * Loads the view of a screen and releases the view model of the screen shown before.
      *
      * @param screen the screen to show
      * @return root node of the view
      * @throws UncheckedIOException if the FXML file cannot be read
      */
     public Parent load(Screen screen) {
+        releaseCurrent.run();
+        releaseCurrent = () -> { };
         Object controller = switch (screen) {
             case CONNECTION -> new ConnectionController(
                     new ConnectionViewModel(navigator, session, serverSource));
-            case LOGIN -> new LoginController(new LoginViewModel(navigator, session));
+            case LOGIN -> {
+                LoginViewModel viewModel = new LoginViewModel(navigator, session, client);
+                releaseCurrent = viewModel::dispose;
+                yield new LoginController(viewModel);
+            }
             case LOBBY -> new LobbyController(new LobbyViewModel(
                     navigator, session, SampleData::lobbyPlayers, SampleData::gameSetup));
             case GAME -> new GameController(new GameViewModel(navigator, session));

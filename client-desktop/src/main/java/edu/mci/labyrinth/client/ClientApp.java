@@ -4,9 +4,12 @@ import edu.mci.labyrinth.client.directory.DirectoryServerList;
 import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.GameServerClient;
+import edu.mci.labyrinth.client.net.WebSocketConnector;
 import edu.mci.labyrinth.client.view.ScreenLoader;
 import java.util.Map;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 
@@ -19,6 +22,9 @@ import javafx.stage.Stage;
  * <p>The server list comes from the shared directory. Its address can be set on the command
  * line with {@code --directory=http://host:port} (F-105); without it
  * {@value DirectoryServerList#DEFAULT_URL} is used.
+ *
+ * <p>The game server is reached over WebSocket; all its events are handled on the JavaFX
+ * thread. Closing the window leaves the server with {@code DISCONNECT}.
  */
 public class ClientApp extends Application {
 
@@ -30,6 +36,8 @@ public class ClientApp extends Application {
 
     /** Name of the command line option for the directory address, used as --directory=URL. */
     static final String DIRECTORY_OPTION = "directory";
+
+    private GameServerClient client;
 
     /**
      * Creates the client application. Called by the JavaFX launcher.
@@ -55,7 +63,9 @@ public class ClientApp extends Application {
         DirectoryServerList directory = new DirectoryServerList(directoryUrl);
         // "directory::fetchServers" is a method reference: the screen calls
         // directory.fetchServers() whenever it loads the list.
-        ScreenLoader loader = new ScreenLoader(navigator, session, directory::fetchServers);
+        client = new GameServerClient(new WebSocketConnector(), Platform::runLater);
+        ScreenLoader loader = new ScreenLoader(navigator, session, directory::fetchServers,
+                client);
 
         Scene scene = new Scene(loader.load(navigator.currentScreen()), WIDTH, HEIGHT);
         scene.getStylesheets().add(ScreenLoader.stylesheet());
@@ -69,6 +79,13 @@ public class ClientApp extends Application {
         stage.setMinHeight(640);
         stage.setScene(scene);
         stage.show();
+    }
+
+    @Override
+    public void stop() {
+        if (client != null) {
+            client.disconnect();
+        }
     }
 
     /**
