@@ -3,6 +3,7 @@ package edu.mci.labyrinth.client.view;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.viewmodel.GameViewModel;
 import edu.mci.labyrinth.core.BonusType;
+import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Tile;
 import edu.mci.labyrinth.core.Treasure;
 import java.util.ArrayList;
@@ -58,6 +59,13 @@ final class GameController {
         boardView.setFigures(viewModel.figurePositions());
         boardView.setHomes(viewModel.homePositions());
         boardView.setInsertionPoints(viewModel.insertionPoints());
+        boardView.setHighlighted(viewModel.reachablePositions());
+        boardView.selectedPushProperty().bind(viewModel.selectedPushProperty());
+        boardView.blockedPushProperty().bind(viewModel.blockedPushProperty());
+        boardView.insertionEnabledProperty().bind(viewModel.canRotateProperty());
+        boardView.targetProperty().bind(viewModel.ownTargetProperty());
+        boardView.setOnInsertionClicked(this::insertionClicked);
+        boardView.setOnFieldClicked(viewModel::chooseField);
         boardContainer.getChildren().add(boardView);
 
         showTarget(viewModel.ownTargetProperty().get());
@@ -92,6 +100,15 @@ final class GameController {
 
     private void refreshTimes() {
         viewModel.refreshTimes();
+    }
+
+    /** A click on the chosen arrow pushes, a click on another one shows its preview. */
+    private void insertionClicked(Push push) {
+        if (push.equals(viewModel.selectedPushProperty().get())) {
+            viewModel.confirmPush();
+        } else {
+            viewModel.selectInsertion(push);
+        }
     }
 
     private void showTarget(Treasure target) {

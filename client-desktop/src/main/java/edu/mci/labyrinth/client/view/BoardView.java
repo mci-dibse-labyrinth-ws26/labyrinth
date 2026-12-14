@@ -5,20 +5,35 @@ import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Tile;
+import edu.mci.labyrinth.core.Treasure;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+import javafx.beans.Observable;
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.MapChangeListener;
 import javafx.collections.ObservableMap;
+import javafx.collections.ObservableSet;
+import javafx.collections.SetChangeListener;
+import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 
 /**
- * Draws a board of any allowed size with a ring of insertion arrows around it (F-305).
+ * Draws a board of any allowed size with a ring of insertion arrows around it (F-305) and takes
+ * the clicks of the move input (F-306).
  *
  * <p>The tile size follows the available space, so a 15 x 15 board stays readable at
- * 1280 x 720 pixels (Pflichtenheft 3.3).
+ * 1280 x 720 pixels (Pflichtenheft 3.3). Arrows show whether they can be chosen, which one is
+ * chosen and which one is blocked by the last push; besides the color, the blocked arrow is
+ * crossed out and the chosen one is framed, so the states differ without color vision too
+ * (NF-07). Reachable fields are highlighted (M-10).
  */
 final class BoardView extends Region {
 
@@ -30,18 +45,50 @@ final class BoardView extends Region {
 
     private final Canvas canvas = new Canvas();
     private final ObjectProperty<Board> board = new SimpleObjectProperty<>();
+    private final ObjectProperty<Push> selectedPush = new SimpleObjectProperty<>();
+    private final ObjectProperty<Push> blockedPush = new SimpleObjectProperty<>();
+    private final ObjectProperty<Treasure> target = new SimpleObjectProperty<>();
+    private final BooleanProperty insertionEnabled = new SimpleBooleanProperty();
     private ObservableMap<PlayerColor, Position> figures;
     private ObservableMap<PlayerColor, Position> homes;
+    private ObservableSet<Position> highlighted;
     private List<Push> insertionPoints = List.of();
+    private Consumer<Push> onInsertionClicked = push -> { };
+    private Consumer<Position> onFieldClicked = field -> { };
+
+    /** Size of one cell at the last layout, 0 before the first one. */
+    private double cell;
 
     BoardView() {
         getStyleClass().add("board-view");
         getChildren().add(canvas);
-        board.addListener((obs, old, value) -> requestLayout());
+        board.addListener(this::redraw);
+        selectedPush.addListener(this::redraw);
+        blockedPush.addListener(this::redraw);
+        target.addListener(this::redraw);
+        insertionEnabled.addListener(this::redraw);
+        canvas.setOnMouseClicked(this::clicked);
+        canvas.setOnMouseMoved(this::moved);
     }
 
     ObjectProperty<Board> boardProperty() {
         return board;
+    }
+
+    ObjectProperty<Push> selectedPushProperty() {
+        return selectedPush;
+    }
+
+    ObjectProperty<Push> blockedPushProperty() {
+        return blockedPush;
+    }
+
+    ObjectProperty<Treasure> targetProperty() {
+        return target;
+    }
+
+    BooleanProperty insertionEnabledProperty() {
+        return insertionEnabled;
     }
 
     void setFigures(ObservableMap<PlayerColor, Position> figures) {
@@ -56,9 +103,23 @@ final class BoardView extends Region {
         requestLayout();
     }
 
+    void setHighlighted(ObservableSet<Position> highlighted) {
+        this.highlighted = highlighted;
+        highlighted.addListener((SetChangeListener<Position>) change -> requestLayout());
+        requestLayout();
+    }
+
     void setInsertionPoints(List<Push> insertionPoints) {
         this.insertionPoints = List.copyOf(insertionPoints);
         requestLayout();
+    }
+
+    void setOnInsertionClicked(Consumer<Push> handler) {
+        onInsertionClicked = Objects.requireNonNull(handler, "Handler");
+    }
+
+    void setOnFieldClicked(Consumer<Position> handler) {
+        onFieldClicked = Objects.requireNonNull(handler, "Handler");
     }
 
     @Override
@@ -77,67 +138,131 @@ final class BoardView extends Region {
         if (current == null) {
             canvas.setWidth(0);
             canvas.setHeight(0);
+            cell = 0;
             return;
         }
         double width = getWidth() - snappedLeftInset() - snappedRightInset();
         double height = getHeight() - snappedTopInset() - snappedBottomInset();
-        double cell = Math.floor(Math.min(width / (current.cols() + 2),
+        cell = Math.floor(Math.min(width / (current.cols() + 2),
                 height / (current.rows() + 2)));
         cell = Math.max(cell, 1);
         canvas.setWidth(cell * (current.cols() + 2));
         canvas.setHeight(cell * (current.rows() + 2));
         canvas.relocate(snappedLeftInset() + (width - canvas.getWidth()) / 2,
                 snappedTopInset() + (height - canvas.getHeight()) / 2);
-        draw(current, cell);
+        draw(current);
     }
 
-    private void draw(Board current, double cell) {
+    private void redraw(Observable observable) {
+        requestLayout();
+    }
+
+    private void draw(Board current) {
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
 
         Tile[][] tiles = current.tiles();
         for (int row = 0; row < current.rows(); row++) {
             for (int col = 0; col < current.cols(); col++) {
-                TilePainter.paintTile(g, tiles[row][col], x(col, cell), y(row, cell), cell);
+                TilePainter.paintTile(g, tiles[row][col], x(col), y(row), cell);
+                if (target.get() != null && target.get().equals(tiles[row][col].treasure())) {
+                    TilePainter.paintTarget(g, x(col), y(row), cell);
+                }
             }
         }
         if (homes != null) {
             homes.forEach((color, position) -> TilePainter.paintHome(
-                    g, color, x(position.column(), cell), y(position.row(), cell), cell));
+                    g, color, x(position.column()), y(position.row()), cell));
+        }
+        Push selected = selectedPush.get();
+        if (selected != null) {
+            paintMovedLine(g, current, selected);
+        }
+        if (highlighted != null) {
+            for (Position field : highlighted) {
+                if (current.contains(field)) {
+                    TilePainter.paintReachable(g, x(field.column()), y(field.row()), cell);
+                }
+            }
         }
 
         for (Push push : insertionPoints) {
-            int row;
-            int col;
-            switch (push.direction()) {
-                case RIGHT -> {
-                    row = push.index();
-                    col = -1;
-                }
-                case LEFT -> {
-                    row = push.index();
-                    col = current.cols();
-                }
-                case DOWN -> {
-                    row = -1;
-                    col = push.index();
-                }
-                default -> {
-                    row = current.rows();
-                    col = push.index();
-                }
+            Position at = arrowCell(current, push);
+            TilePainter.ArrowState state;
+            if (push.equals(blockedPush.get())) {
+                state = TilePainter.ArrowState.BLOCKED;
+            } else if (push.equals(selected)) {
+                state = TilePainter.ArrowState.SELECTED;
+            } else if (insertionEnabled.get()) {
+                state = TilePainter.ArrowState.ENABLED;
+            } else {
+                state = TilePainter.ArrowState.DISABLED;
             }
-            TilePainter.paintArrow(g, push.direction(), x(col, cell), y(row, cell), cell);
+            TilePainter.paintArrow(g, push.direction(), state, x(at.column()), y(at.row()), cell);
         }
 
         if (figures != null) {
             figures.forEach((color, position) -> {
                 double[] offset = quadrant(color);
-                double cx = x(position.column(), cell) + cell / 2 + offset[0] * cell;
-                double cy = y(position.row(), cell) + cell / 2 + offset[1] * cell;
+                double cx = x(position.column()) + cell / 2 + offset[0] * cell;
+                double cy = y(position.row()) + cell / 2 + offset[1] * cell;
                 TilePainter.paintFigure(g, color, cx, cy, cell * FIGURE_RADIUS);
             });
         }
+    }
+
+    private void paintMovedLine(GraphicsContext g, Board current, Push push) {
+        switch (push.direction()) {
+            case LEFT, RIGHT -> TilePainter.paintMovedLine(g, x(0), y(push.index()),
+                    cell * current.cols(), cell);
+            default -> TilePainter.paintMovedLine(g, x(push.index()), y(0), cell,
+                    cell * current.rows());
+        }
+    }
+
+    private void clicked(MouseEvent event) {
+        Board current = board.get();
+        if (current == null || cell <= 0) {
+            return;
+        }
+        Position field = cellAt(event.getX(), event.getY());
+        if (current.contains(field)) {
+            onFieldClicked.accept(field);
+        } else {
+            insertionAt(current, field).ifPresent(onInsertionClicked);
+        }
+    }
+
+    private void moved(MouseEvent event) {
+        Board current = board.get();
+        if (current == null || cell <= 0) {
+            return;
+        }
+        Position field = cellAt(event.getX(), event.getY());
+        boolean clickable = (highlighted != null && highlighted.contains(field))
+                || (insertionEnabled.get() && insertionAt(current, field)
+                        .filter(push -> !push.equals(blockedPush.get())).isPresent());
+        canvas.setCursor(clickable ? Cursor.HAND : Cursor.DEFAULT);
+    }
+
+    private Position cellAt(double px, double py) {
+        return new Position((int) Math.floor(py / cell) - 1, (int) Math.floor(px / cell) - 1);
+    }
+
+    private Optional<Push> insertionAt(Board current, Position field) {
+        return insertionPoints.stream()
+                .filter(push -> arrowCell(current, push).equals(field))
+                .findFirst();
+    }
+
+    /** Returns the cell of the ring around the board where the arrow of a push is drawn. */
+    private static Position arrowCell(Board current, Push push) {
+        return switch (push.direction()) {
+            case RIGHT -> new Position(push.index(), -1);
+            case LEFT -> new Position(push.index(), current.cols());
+            case DOWN -> new Position(-1, push.index());
+            case UP -> new Position(current.rows(), push.index());
+        };
     }
 
     /** Places every figure in its own quarter of the tile, matching its start corner (A-06). */
@@ -150,11 +275,11 @@ final class BoardView extends Region {
         };
     }
 
-    private static double x(int col, double cell) {
+    private double x(int col) {
         return (col + 1) * cell;
     }
 
-    private static double y(int row, double cell) {
+    private double y(int row) {
         return (row + 1) * cell;
     }
 }
