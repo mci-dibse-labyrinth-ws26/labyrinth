@@ -64,6 +64,8 @@ final class GameController {
     @FXML
     private Button passButton;
     @FXML
+    private Label errorLabel;
+    @FXML
     private Label turnTimeLabel;
     @FXML
     private Label gameTimeLabel;
@@ -107,6 +109,9 @@ final class GameController {
         statusLabel.textProperty().bind(viewModel.statusTextProperty());
         pushButton.disableProperty().bind(viewModel.canPushProperty().not());
         passButton.disableProperty().bind(viewModel.canPassProperty().not());
+        errorLabel.textProperty().bind(viewModel.errorMessageProperty());
+        errorLabel.visibleProperty().bind(viewModel.errorMessageProperty().isNotEmpty());
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
         showOwnTurn(viewModel.phaseProperty().get());
         viewModel.phaseProperty().addListener((obs, old, phase) -> showOwnTurn(phase));
 

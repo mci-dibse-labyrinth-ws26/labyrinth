@@ -5,6 +5,7 @@ import edu.mci.labyrinth.client.model.GameStateMapper;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.ErrorTexts;
 import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.BonusType;
@@ -18,10 +19,18 @@ import edu.mci.labyrinth.core.Tile;
 import edu.mci.labyrinth.core.TilePusher;
 import edu.mci.labyrinth.core.Treasure;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
+import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
+import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
+import edu.mci.labyrinth.protocol.message.event.BonusUsedMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
+import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
+import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -76,6 +85,10 @@ import javafx.collections.ObservableSet;
  * <p>In the move phase the fields of {@code reachablePositions} are highlighted; choosing one
  * sends {@code MOVE_FIGURE}, staying sends {@code PASS_MOVE} (A-10). If a server sends no
  * reachable fields, the core computes them (A-33).
+ *
+ * <p>The event list names every event of the game in German (F-308, {@link GameEventTexts}):
+ * the messages of the server, and pushes and moves, which the client reads from the difference
+ * between two game states. A rejected command is shown as message until the next action.
  */
 public final class GameViewModel {
 
@@ -125,6 +138,9 @@ public final class GameViewModel {
     /** Shown after a command was sent until the server answers. */
     static final String WAITING_FOR_SERVER_TEXT = "Warte auf den Server …";
 
+    /** Largest number of entries in the event list; older ones are dropped. */
+    static final int MAX_EVENTS = 200;
+
     /** Shown when the server sends a game state the client cannot draw. */
     static final String UNREADABLE_STATE_TEXT =
             "Der Spielstand des Servers kann nicht dargestellt werden.";
@@ -172,6 +188,7 @@ public final class GameViewModel {
     private final ReadOnlyStringWrapper turnTimeText = new ReadOnlyStringWrapper();
     private final ReadOnlyStringWrapper gameTimeText = new ReadOnlyStringWrapper();
     private final ObservableList<String> events = FXCollections.observableArrayList();
+    private final ReadOnlyStringWrapper errorMessage = new ReadOnlyStringWrapper("");
 
     /** Names of all players seen in this game by id, kept for players who left. */
     private final Map<String, String> names = new HashMap<>();
@@ -235,7 +252,7 @@ public final class GameViewModel {
                 () -> unlimitedGame.get() ? UNLIMITED_TEXT : formatSeconds(gameSecondsLeft.get()),
                 unlimitedGame, gameSecondsLeft));
 
-        events.add("Die Partie hat begonnen: " + rows + " × " + cols + " Felder.");
+        addEvent("Die Partie hat begonnen: " + rows + " × " + cols + " Felder.");
         showSpareTile(start);
         if (client.gameStateProperty().get() != null) {
             showState(client.gameStateProperty().get());
@@ -490,6 +507,15 @@ public final class GameViewModel {
     }
 
     /**
+     * Returns why the server rejected the last command (F-308).
+     *
+     * @return read-only property of the German message, empty without error
+     */
+    public ReadOnlyStringProperty errorMessageProperty() {
+        return errorMessage.getReadOnlyProperty();
+    }
+
+    /**
      * Returns where the spare tile can be pushed in, shown as arrows around the board.
      *
      * @return unmodifiable list of pushes
@@ -681,11 +707,101 @@ public final class GameViewModel {
             showState(update.data());
         } else if (message instanceof NextTreasureMessage treasure) {
             showTarget(treasure.data());
-        } else if (message instanceof ErrorMessage) {
+            addEvent(GameEventTexts.nextTarget(treasure.data().treasureId() == null
+                    ? null : ownTargetText.get()));
+        } else if (message instanceof ErrorMessage error) {
             // The state is unchanged; the player may try again (F-212).
             sentInPhase = null;
             waitingForServer.set(false);
+            errorMessage.set(ErrorTexts.forCode(error.data().errorCode()));
+            addEvent(GameEventTexts.rejected(error.data().errorCode()));
             updateInput();
+        } else if (message instanceof TreasureFoundMessage found) {
+            String id = found.data().playerId();
+            addEvent(GameEventTexts.treasureFound(nameOf(id), isOwn(id),
+                    found.data().treasureName()));
+        } else if (message instanceof TimeoutWarningMessage warning) {
+            String id = warning.data().playerId();
+            addEvent(GameEventTexts.timeoutWarning(nameOf(id), isOwn(id),
+                    warning.data().countdownSeconds()));
+        } else if (message instanceof PlayerDisconnectedMessage removed) {
+            String id = removed.data().playerId();
+            addEvent(GameEventTexts.playerRemoved(nameOf(id), isOwn(id), removed.data().reason()));
+        } else if (message instanceof PlayerUpdatedMessage updated) {
+            showPlayerUpdate(updated.data());
+        } else {
+            showBonusEvent(message);
+        }
+    }
+
+    private void showPlayerUpdate(PlayerUpdatedMessage.Data update) {
+        String name = nameOf(update.playerId());
+        if (update.isConnected() != null) {
+            addEvent(GameEventTexts.connection(name, update.isConnected()));
+        }
+        if (update.isAiControlled() != null) {
+            addEvent(GameEventTexts.aiMode(name, update.isAiControlled()));
+        }
+    }
+
+    private void showBonusEvent(Message message) {
+        if (message instanceof BonusSpawnedMessage spawned) {
+            addEvent(GameEventTexts.bonusSpawned(
+                    GameStateMapper.bonus(spawned.data().bonusType())));
+        } else if (message instanceof BonusCollectedMessage collected) {
+            String id = collected.data().playerId();
+            addEvent(GameEventTexts.bonusCollected(nameOf(id), isOwn(id),
+                    GameStateMapper.bonus(collected.data().bonusType())));
+        } else if (message instanceof BonusUsedMessage used) {
+            String id = used.data().playerId();
+            BonusType bonus = switch (used.data()) {
+                case BonusUsedMessage.BeamData beam -> BonusType.BEAM;
+                case BonusUsedMessage.SwapData swap -> BonusType.SWAP;
+                case BonusUsedMessage.PushFixedData fixed -> BonusType.PUSH_FIXED;
+                case BonusUsedMessage.PushTwiceData twice -> BonusType.PUSH_TWICE;
+            };
+            addEvent(GameEventTexts.bonusUsed(nameOf(id), isOwn(id), bonus));
+        } else if (message instanceof AchievementUnlockedMessage unlocked) {
+            String id = unlocked.data().playerId();
+            addEvent(GameEventTexts.achievement(nameOf(id), isOwn(id),
+                    unlocked.data().achievement(), unlocked.data().points()));
+        }
+    }
+
+    /** Names the push or move that happened between two states of the same game. */
+    private void showActions(GameStateUpdateMessage.Data before,
+            GameStateUpdateMessage.Data after) {
+        CurrentTurnInfo was = before.currentTurnInfo();
+        String id = was.activePlayerId();
+        if (was.turnState() == TurnState.WAITING_FOR_PUSH
+                && id.equals(after.currentTurnInfo().activePlayerId())
+                && after.currentTurnInfo().turnState() != TurnState.WAITING_FOR_PUSH
+                && after.board().lastPush() != null) {
+            addEvent(GameEventTexts.pushed(nameOf(id), isOwn(id),
+                    GameStateMapper.push(after.board().lastPush())));
+        } else if (was.turnState() != TurnState.WAITING_FOR_PUSH && isNewTurn(before, after)) {
+            Position from = positionOf(before, id);
+            Position to = positionOf(after, id);
+            if (from == null || to == null) {
+                return;
+            }
+            addEvent(from.equals(to) ? GameEventTexts.stayed(nameOf(id), isOwn(id))
+                    : GameEventTexts.moved(nameOf(id), isOwn(id), to));
+        }
+    }
+
+    private static Position positionOf(GameStateUpdateMessage.Data state, String playerId) {
+        return state.players().stream()
+                .filter(player -> player.playerId().equals(playerId))
+                .map(player -> GameStateMapper.position(player.currentPosition()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void addEvent(String text) {
+        events.add(text);
+        if (events.size() > MAX_EVENTS) {
+            events.remove(0, events.size() - MAX_EVENTS);
         }
     }
 
@@ -695,7 +811,7 @@ public final class GameViewModel {
             current = GameStateMapper.board(state.board());
         } catch (IllegalArgumentException e) {
             LOG.log(System.Logger.Level.WARNING, "Cannot show game state: {0}", e.getMessage());
-            events.add(UNREADABLE_STATE_TEXT);
+            addEvent(UNREADABLE_STATE_TEXT);
             return;
         }
         GameStateUpdateMessage.Data previous = lastState;
@@ -709,6 +825,9 @@ public final class GameViewModel {
         if (sentInPhase != null && !sentInPhase.equals(phaseKey(state))) {
             sentInPhase = null;
             waitingForServer.set(false);
+        }
+        if (previous == null || !phaseKey(previous).equals(phaseKey(state))) {
+            errorMessage.set("");
         }
         serverBoard = current;
         serverSpare = current.spareTile();
@@ -763,8 +882,11 @@ public final class GameViewModel {
         showBoard();
         updateInput();
 
+        if (previous != null) {
+            showActions(previous, state);
+        }
         if (previous == null || isNewTurn(previous, state)) {
-            events.add(turnText(turn.activePlayerId()));
+            addEvent(turnText(turn.activePlayerId()));
         }
         if (turn.activePlayerId().equals(ownId)
                 && turn.turnState() == TurnState.WAITING_FOR_BONUS_USE) {
@@ -854,6 +976,7 @@ public final class GameViewModel {
     }
 
     private void startWaiting() {
+        errorMessage.set("");
         sentInPhase = phaseKey(lastState);
         waitingForServer.set(true);
         updateInput();
@@ -920,10 +1043,11 @@ public final class GameViewModel {
     }
 
     private String turnText(String playerId) {
-        if (playerId.equals(ownId)) {
-            return "Du bist am Zug.";
-        }
-        return nameOf(playerId) + " ist am Zug.";
+        return GameEventTexts.turn(nameOf(playerId), isOwn(playerId));
+    }
+
+    private boolean isOwn(String playerId) {
+        return playerId.equals(ownId);
     }
 
     private String nameOf(String playerId) {

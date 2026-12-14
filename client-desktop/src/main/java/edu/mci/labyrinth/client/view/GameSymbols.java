@@ -1,5 +1,6 @@
 package edu.mci.labyrinth.client.view;
 
+import edu.mci.labyrinth.client.viewmodel.GameEventTexts;
 import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Treasure;
 import java.util.List;
@@ -34,11 +35,6 @@ final class GameSymbols {
     }
 
     static String bonusName(BonusType bonus) {
-        return switch (bonus) {
-            case BEAM -> "Beamen";
-            case SWAP -> "Tauschen";
-            case PUSH_FIXED -> "Feste Gänge schieben";
-            case PUSH_TWICE -> "Zweimal schieben";
-        };
+        return GameEventTexts.bonusName(bonus);
     }
 }

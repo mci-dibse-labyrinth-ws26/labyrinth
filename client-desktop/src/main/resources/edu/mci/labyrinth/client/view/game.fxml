@@ -60,6 +60,7 @@
                     <Button fx:id="passButton" text="Stehen bleiben" onAction="#pass"
                             maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
                 </HBox>
+                <Label fx:id="errorLabel" styleClass="error" wrapText="true" minHeight="-Infinity"/>
             </VBox>
             <HBox styleClass="card, compact" spacing="24">
                 <VBox>
