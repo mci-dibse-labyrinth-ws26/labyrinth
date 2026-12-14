@@ -126,7 +126,7 @@ class GameServerClientTest {
         server.sendLobby(true, JULIA, ANNA);
 
         server.deliver(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p2", "DISCONNECTED")));
+                new PlayerDisconnectedMessage.Data("p2", "LEFT")));
 
         assertEquals(List.of(JULIA), client.lobbyPlayers());
     }
@@ -255,7 +255,7 @@ class GameServerClientTest {
         server.logIn(client, SERVER, JULIA);
         old.onClose(1000, "old");
         old.onMessage(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p1", "DISCONNECTED")));
+                new PlayerDisconnectedMessage.Data("p1", "LEFT")));
 
         assertEquals(State.IN_LOBBY, client.stateProperty().get());
         assertEquals(List.of(JULIA), client.lobbyPlayers());
