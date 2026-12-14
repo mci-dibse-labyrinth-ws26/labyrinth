@@ -75,8 +75,12 @@ public final class ScreenLoader {
                 releaseCurrent = viewModel::dispose;
                 yield new LoginController(viewModel);
             }
-            case LOBBY -> new LobbyController(new LobbyViewModel(
-                    navigator, session, SampleData::lobbyPlayers, SampleData::gameSetup));
+            case LOBBY -> {
+                LobbyViewModel viewModel =
+                        new LobbyViewModel(navigator, session, client, SampleData::gameSetup);
+                releaseCurrent = viewModel::dispose;
+                yield new LobbyController(viewModel);
+            }
             case GAME -> new GameController(new GameViewModel(navigator, session));
         };
         FXMLLoader loader = new FXMLLoader(resource(fxmlFile(screen)));
