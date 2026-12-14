@@ -69,6 +69,9 @@ import javafx.collections.ObservableSet;
  * figure could reach then (M-10). The insertion point blocked by the last push ({@code lastPush},
  * A-08) cannot be chosen. Confirming sends {@code PUSH_TILE}; the server decides and answers with
  * a new state or an error.
+ *
+ * <p>The client does not offer bonuses yet, so the bonus phase of the own turn
+ * ({@code WAITING_FOR_BONUS_USE}) is skipped at once with {@code PASS_MOVE}, once per phase.
  */
 public final class GameViewModel {
 
@@ -180,6 +183,8 @@ public final class GameViewModel {
     private Push lastPush;
     /** Turn and phase in which the last command was sent; a new one ends the waiting. */
     private String sentInPhase;
+    /** Bonus phase that was skipped last, so it is skipped only once. */
+    private String skippedBonusPhase;
 
     private final Consumer<Message> messageListener = this::onMessage;
 
@@ -703,6 +708,21 @@ public final class GameViewModel {
 
         if (previous == null || isNewTurn(previous, state)) {
             events.add(turnText(turn.activePlayerId()));
+        }
+        if (turn.activePlayerId().equals(ownId)
+                && turn.turnState() == TurnState.WAITING_FOR_BONUS_USE) {
+            skipBonusPhase(phaseKey(state) + "|" + state.board().lastPush());
+        }
+    }
+
+    /** Skips the own bonus phase with {@code PASS_MOVE}, once for each bonus phase. */
+    private void skipBonusPhase(String bonusPhase) {
+        if (bonusPhase.equals(skippedBonusPhase) || waitingForServer.get()) {
+            return;
+        }
+        skippedBonusPhase = bonusPhase;
+        if (client.passMove()) {
+            startWaiting();
         }
     }
 

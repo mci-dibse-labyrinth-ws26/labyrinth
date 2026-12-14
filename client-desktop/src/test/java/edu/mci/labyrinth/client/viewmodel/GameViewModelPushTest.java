@@ -18,6 +18,7 @@ import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.PushResult;
 import edu.mci.labyrinth.core.TilePusher;
+import edu.mci.labyrinth.protocol.message.command.PassMoveMessage;
 import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
@@ -277,5 +278,45 @@ class GameViewModelPushTest {
         assertFalse(viewModel.waitingForServerProperty().get());
         assertTrue(viewModel.canPushProperty().get());
         assertEquals(ROW_ONE_RIGHT, viewModel.selectedPushProperty().get());
+    }
+
+    @Test
+    void skipsTheBonusPhaseOfTheOwnTurn() {
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        viewModel.selectInsertion(ROW_ONE_RIGHT);
+        viewModel.confirmPush();
+
+        game.push(ROW_ONE_RIGHT, game.board.spareTile().rotation());
+        game.send(JULIA_ID, TurnState.WAITING_FOR_BONUS_USE);
+
+        assertInstanceOf(PassMoveMessage.class, game.server.lastSent());
+        assertTrue(viewModel.waitingForServerProperty().get());
+        assertEquals(Phase.WAITING, viewModel.phaseProperty().get());
+
+        game.send(JULIA_ID, TurnState.WAITING_FOR_MOVE);
+
+        assertFalse(viewModel.waitingForServerProperty().get());
+        assertEquals(Phase.MOVE, viewModel.phaseProperty().get());
+    }
+
+    @Test
+    void skipsEachBonusPhaseOnlyOnce() {
+        game.push(ROW_ONE_RIGHT, 0);
+        game.send(JULIA_ID, TurnState.WAITING_FOR_BONUS_USE);
+        game.server.sendError(ErrorCode.INVALID_TURN_PHASE, "PASS_MOVE");
+
+        game.send(JULIA_ID, TurnState.WAITING_FOR_BONUS_USE);
+
+        assertEquals(1, game.server.sent().stream()
+                .filter(PassMoveMessage.class::isInstance).count());
+    }
+
+    @Test
+    void leavesTheBonusPhaseOfOthersToThem() {
+        game.push(ROW_ONE_RIGHT, 0);
+
+        game.send(ANNA_ID, TurnState.WAITING_FOR_BONUS_USE);
+
+        assertFalse(game.server.sent().stream().anyMatch(PassMoveMessage.class::isInstance));
     }
 }
