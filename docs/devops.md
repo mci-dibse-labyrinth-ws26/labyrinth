@@ -464,9 +464,16 @@ optional `server.host` (Adresse, die das Verzeichnis an Clients weitergibt;
 ohne Eintrag die erste nicht-lokale IPv4-Adresse, A-45). Beide werden von Hand
 eingetragen, nie im Dialog angezeigt und beim Speichern des Dialogs nicht
 überschrieben. Ohne Team-Key läuft der Server ohne Verzeichnis. Der Client
-nimmt die Verzeichnisadresse über `--directory=URL`, sonst
-`http://localhost:8080`. Tests nutzen einen Ersatz-Verzeichnisserver im
+nimmt die Verzeichnisadresse über `--directory=URL`, sonst die zuletzt
+verwendete, sonst `http://localhost:8080`; auf dem Bildschirm „Server wählen“
+lässt sie sich ändern. Tests nutzen einen Ersatz-Verzeichnisserver im
 Testcode und nie den echten Key.
+
+**Einstellungen des Clients in `client.properties` (AIP6-38):** Der Client
+speichert die Verzeichnisadresse und den zuletzt verwendeten Benutzernamen in
+`client.properties` im Arbeitsverzeichnis (bei `:client-desktop:run` also im
+Ordner `client-desktop/`) und füllt beides beim nächsten Start vor
+(Pflichtenheft 12.4). Die Datei ist lokal und steht in `.gitignore`.
 
 **Spielprotokoll im Fenster:** Ein eigener Logback-Appender
 (`server.log.GameLogAppender`, eingetragen in `server/src/main/resources/logback.xml`)
