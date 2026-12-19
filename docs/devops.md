@@ -136,6 +136,7 @@ noch läuft.
 | Java | **21**, über die Gradle-Toolchain ([ADR 0004](adr/0004-jdk-21-temurin.md)) |
 | Tests | JUnit **6** (Jupiter) |
 | Javadoc | Pflicht für öffentliche Klassen und Methoden, geprüft bei jedem `build` (4.9) |
+| Statische Analyse | Checkstyle (kleines Regelwerk) und SpotBugs (nur hohe Priorität), geprüft bei jedem `build` (4.9) |
 | Oberfläche | JavaFX **21**, in Server und Client |
 | Struktur | ein Repository, vier Module ([ADR 0002](adr/0002-ein-repository-mit-modulen.md), [ADR 0005](adr/0005-kein-eigener-verzeichnisserver.md)) |
 
@@ -237,6 +238,8 @@ Was für alle Java-Module gleich ist, steht einmal in
 plugins {
     java
     jacoco
+    checkstyle
+    id("com.github.spotbugs")
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -254,8 +257,8 @@ testing {
 }
 ```
 
-Am Ende der Datei stehen zusätzlich die Testabdeckung mit JaCoCo (Abschnitt 4.8)
-und die Javadoc-Prüfung (Abschnitt 4.9).
+Am Ende der Datei stehen zusätzlich die Testabdeckung mit JaCoCo (Abschnitt 4.8),
+die Javadoc-Prüfung und die statische Analyse (Abschnitt 4.9).
 
 Jedes Modul übernimmt das mit einer Zeile:
 
@@ -274,6 +277,11 @@ Versionskatalog einfach `libs`. In Plugins unter `buildSrc` muss man ihn so
 anfordern. Damit `buildSrc` den Katalog überhaupt kennt, verweist
 `buildSrc/settings.gradle.kts` auf `../gradle/libs.versions.toml`.
 
+Externe Gradle-Plugins, die das Konventions-Plugin anwendet (bisher nur
+SpotBugs), stehen als Abhängigkeit in `buildSrc/build.gradle.kts`
+(`implementation(libs.spotbugs.gradle.plugin)`), ihre Version im
+Versionskatalog. Checkstyle und JaCoCo bringt Gradle selbst mit.
+
 ### 4.6 Versionskatalog
 
 `gradle/libs.versions.toml` ist die **einzige** Stelle, an der Versionen von
@@ -284,6 +292,9 @@ Bibliotheken und Plugins stehen:
 | `junit` | 6.1.3 | Tests |
 | `javafx` | 21.0.12 | Oberfläche von Server und Client |
 | Plugin `org.openjfx.javafxplugin` | 0.1.0 | bindet JavaFX passend zum Betriebssystem ein |
+| `checkstyle` | 14.4.0 | Checkstyle (4.9) |
+| `spotbugs` | 4.10.5 | SpotBugs (4.9) |
+| `spotbugs-plugin` | 6.5.15 | Gradle-Plugin `com.github.spotbugs`, eingebunden über `buildSrc` (4.5) |
 
 Zusätzlich, außerhalb des Katalogs:
 
@@ -383,7 +394,9 @@ Die Mindestwerte aus Testplan 5.1 stehen im jeweiligen Modul im Task
   `core` ca. 92 % Zeilen, `RuleValidator` 100 % Zweige; im `server` wurde noch
   nichts gemessen, weil `ServerApp` und `ServerWindow` ausgenommen sind.
 
-### 4.9 Javadoc-Prüfung
+### 4.9 Javadoc und statische Analyse
+
+#### Javadoc-Prüfung
 
 Das Pflichtenheft verlangt Javadoc für alle öffentlichen Klassen und Methoden,
 nachgewiesen in der Pipeline (NF-09). Umgesetzt am Ende des
@@ -421,6 +434,67 @@ error: warnings found and -Werror specified
 
 Die erzeugte Dokumentation liegt unter
 `<modul>/build/docs/javadoc/index.html`.
+
+#### Statische Analyse (Checkstyle, SpotBugs)
+
+Zusätzlich prüft der Build den Code auf typische Programmierfehler
+(Pflichtenheft 4.3 und NF-09, jeweils SOLL; AIP6-59,
+[ADR 0010](adr/0010-statische-analyse-mit-kleinem-regelwerk.md)). Bewusst
+klein gehalten: nur Regeln, die einen echten Fehler verhindern oder niemandem
+Mehraufwand machen. Eingerichtet am Ende des Konventions-Plugins.
+
+| Werkzeug | Prüft | Einstellung | Geprüft wird |
+|---|---|---|---|
+| Checkstyle | den Quelltext | Regeln in `config/checkstyle/checkstyle.xml` (Standardort, den Gradle selbst findet) | Haupt- und Testcode (`checkstyleMain`, `checkstyleTest`) |
+| SpotBugs | den übersetzten Code auf bekannte Fehlermuster | nur Befunde hoher Priorität (`reportLevel = Confidence.HIGH`) | nur Hauptcode (`spotbugsMain`); `spotbugsTest` ist abgeschaltet |
+
+Die Checkstyle-Regeln:
+
+| Regel | Verhindert |
+|---|---|
+| `EmptyCatchBlock` | leere `catch`-Blöcke, die Fehler verschlucken |
+| `StringLiteralEquality` | Strings mit `==` statt `equals` vergleichen |
+| `EqualsHashCode` | `equals` ohne passendes `hashCode`; Objekte verhalten sich sonst in `HashMap` und `HashSet` falsch |
+| `FallThrough` | versehentliches Durchfallen in den nächsten `case` |
+| `NeedBraces` | `if`, `for`, `while` ohne geschweifte Klammern; eine später ergänzte, eingerückte Zeile liefe sonst immer |
+| `UnusedImports` | ungenutzte Imports |
+| `PackageName`, `TypeName`, `MethodName`, `MemberName`, `ParameterName`, `LocalVariableName`, `ConstantName` | Abweichungen von den üblichen Java-Namen (Klassen `PascalCase`, Methoden und Variablen `camelCase`, Konstanten `UPPER_CASE`) |
+
+Bewusst **nicht** geprüft:
+
+- **Formatierung** (Einrückung, Leerzeichen, Zeilenlänge): übernimmt IntelliJ
+  zusammen mit `.editorconfig`.
+- **Stern-Imports:** IntelliJ fasst ab fünf Imports aus einem Paket selbst zu
+  `*` zusammen. Die Regel würde gegen das Werkzeug arbeiten.
+- **Javadoc-Stil:** prüft schon `javadoc` (oben).
+
+Weitere Punkte:
+
+- **Scharf von Anfang an:** Beide Plugins hängen ihre Aufgaben selbst an
+  `check`. Jeder Verstoß lässt `check` und damit `build` scheitern, lokal wie
+  in der Pipeline.
+- **Berichte:** `<modul>/build/reports/checkstyle/main.html` und `test.html`,
+  `<modul>/build/reports/spotbugs/main.html`. Checkstyle-Verstöße stehen
+  zusätzlich mit Datei und Zeile in der Konsole; bei SpotBugs steht dort nur
+  die Zahl der Befunde und der Pfad zum Bericht. In der Pipeline liegen die
+  Berichte im Artefakt `testberichte` (5.3).
+- **Warum SpotBugs die Tests nicht prüft:** Tests machen absichtlich Dinge, die
+  SpotBugs bemängelt. Der einzige Befund beim Einrichten war ein `Random` mit
+  festem Seed in `FixedTileLayoutTest`, das nur einmal benutzt wird, um die
+  Zahl der verbrauchten Zufallswerte zu vergleichen. Checkstyle prüft die Tests
+  weiterhin.
+- **Stand beim Einrichten (19.12.2026):** Checkstyle fand einen Verstoß
+  (ungenutzter Import in `ServerSettingsTest`, behoben), auf den damals offenen
+  Branches von AIP6-38 und AIP6-39 keine weiteren. SpotBugs fand im Hauptcode
+  nichts.
+- **Eine Regel passt nicht?** Nicht im Code umgehen, sondern im Team ansprechen.
+  Geändert wird das Regelwerk in `config/checkstyle/checkstyle.xml` per Pull
+  Request.
+- **Optional in IntelliJ:** Das Plugin *CheckStyle-IDEA* zeigt Verstöße schon
+  beim Schreiben. Settings → Plugins → „CheckStyle-IDEA“ installieren; unter
+  Settings → Tools → Checkstyle die Checkstyle-Version aus dem Versionskatalog
+  wählen, bei *Configuration File* mit `+` die Datei
+  `config/checkstyle/checkstyle.xml` hinzufügen und das Häkchen setzen.
 
 ### 4.10 JavaFX
 
@@ -478,11 +552,13 @@ statt nur `runtimeOnly`. Die Protokolldatei je Partie folgt mit AIP6-47.
 
 | Befehl (Windows; macOS/Linux: `./gradlew`) | Wirkung |
 |---|---|
-| `.\gradlew.bat build` | alles kompilieren, testen, Javadoc prüfen, paketieren |
+| `.\gradlew.bat build` | alles kompilieren, testen, Javadoc und statische Analyse prüfen, paketieren |
 | `.\gradlew.bat build --continue` | wie `build`, zeigt aber die Fehler aller Module auf einmal |
 | `.\gradlew.bat test` | nur Tests, danach Abdeckungsbericht je Modul (4.8) |
 | `.\gradlew.bat jacocoTestCoverageVerification` | nur die Mindestwerte der Testabdeckung prüfen; läuft auch in `build` mit (4.8) |
 | `.\gradlew.bat javadoc` | nur Javadoc erzeugen und prüfen |
+| `.\gradlew.bat checkstyleMain checkstyleTest` | nur Checkstyle; läuft auch in `build` mit (4.9) |
+| `.\gradlew.bat spotbugsMain` | nur SpotBugs; läuft auch in `build` mit (4.9) |
 | `.\gradlew.bat :server:run` | Spielserver mit Fenster starten |
 | `.\gradlew.bat :server:run --args="--headless"` | Spielserver ohne Fenster starten |
 | `.\gradlew.bat :client-desktop:run` | Desktop-Client starten |
@@ -575,7 +651,7 @@ um ein Review wird erst mit *Ready for review* gebeten.
 | Java 21 (Temurin) einrichten | `actions/setup-java` installiert das JDK. Gradle findet es auch für die Toolchain, ein Download über foojay entfällt |
 | Gradle einrichten | `gradle/actions/setup-gradle` stellt den Cache wieder her (5.4) und prüft den Gradle Wrapper (5.5) |
 | Bauen und testen | `./gradlew build --continue`: wie lokal, testet aber auch dann alle Module, wenn eines scheitert |
-| Berichte hochladen | `actions/upload-artifact` speichert Test- und Abdeckungsberichte aller Module als Artefakt `testberichte`, auch wenn der Lauf rot ist (`if: always()`); 14 Tage aufbewahrt |
+| Berichte hochladen | `actions/upload-artifact` speichert Test-, Abdeckungs- und Analyseberichte (Checkstyle, SpotBugs) aller Module als Artefakt `testberichte`, auch wenn der Lauf rot ist (`if: always()`); 14 Tage aufbewahrt |
 
 **Berichte ansehen:** Im Lauf auf *Summary* klicken, ganz unten unter
 *Artifacts* `testberichte` herunterladen, **entpacken** und z. B.
@@ -618,7 +694,8 @@ eigenen Nutzungsbedingungen ([ADR 0007](adr/0007-ci-mit-github-actions.md)).
    Ende. Welcher Test fehlschlägt, zeigt der Testbericht im Artefakt
    `testberichte` (5.3).
 2. Den Fehler lokal nachstellen: `.\gradlew.bat build`. Häufigste Ursachen
-   sind Kompilierfehler, fehlgeschlagene Tests und fehlende Javadoc.
+   sind Kompilierfehler, fehlgeschlagene Tests, fehlende Javadoc und Verstöße
+   gegen Checkstyle oder SpotBugs (Berichte siehe 4.9).
 3. Korrigieren, committen, pushen. Die Pipeline läuft automatisch erneut.
 4. Baut es lokal, aber nicht in der Pipeline, liegt es meist am
    Betriebssystem: Groß- und Kleinschreibung in Dateinamen (Linux
@@ -632,7 +709,7 @@ eigenen Nutzungsbedingungen ([ADR 0007](adr/0007-ci-mit-github-actions.md)).
 | `actions/checkout` | v7 | Code holen |
 | `actions/setup-java` | v5 | JDK installieren |
 | `gradle/actions/setup-gradle` | v6 | Cache, Wrapper-Prüfung, Zusammenfassung des Laufs |
-| `actions/upload-artifact` | v7 | Test- und Abdeckungsberichte als Artefakt |
+| `actions/upload-artifact` | v7 | Test-, Abdeckungs- und Analyseberichte als Artefakt |
 
 - Die Actions sind über ihre Hauptversion eingebunden (`@v7`). Fehlerkorrekturen
   kommen damit automatisch, brechende Änderungen nicht. Eine neue
@@ -827,4 +904,6 @@ ab Schritt 3 wiederholen.
 | 10.12.2026 | Plattformtest unter Windows und macOS per Knopfdruck (Abschnitt 5.8, ADR 0009); Abgabe-Routine mit Tag-Schema, Projektversion und Checkliste (Abschnitt 7); Vorlage für Testprotokolle (`docs/testprotokolle/`) | Branch `chore/AIP6-17-abgabe-routine` |
 | 13.12.2026 | JaCoCo-Regel für die übrigen Prüfklassen im Server: 100 % Zweigabdeckung auch für V-02 bis V-04, V-13, V-14; damit sind alle Prüfklassen im Server erfasst (Abschnitt 4.8) | Branch `chore/AIP6-69-jacoco-server-restliche-pruefklassen` |
 | 13.12.2026 | Nachträge zur Server-GUI (AIP6-36): FXML-Controller von der Abdeckung ausgenommen; `javafx.fxml` in Server und Client; Einstellungsdialog, `server.properties` und Protokoll-Appender beschrieben (Abschnitte 4.8, 4.10) | Branch `docs/AIP6-36-server-gui` |
+| 19.12.2026 | Status-Badge der Pipeline (`build.yml`, nur `main`) in der README | PR #29, Branch `docs/AIP6-75-status-badge` |
+| 19.12.2026 | Statische Analyse: Checkstyle mit kleinem Regelwerk (`config/checkstyle/checkstyle.xml`, Haupt- und Testcode) und SpotBugs (nur hohe Priorität, nur Hauptcode), beide sofort scharf; Analyseberichte im Artefakt `testberichte` (Abschnitte 4.1, 4.5, 4.6, 4.9, 4.11, 5.3, 5.6, 5.7, ADR 0010); Regeln für das Team in `CONTRIBUTING.md` | Branch `chore/AIP6-59-statische-analyse` |
 

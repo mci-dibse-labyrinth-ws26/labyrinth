@@ -50,5 +50,7 @@ jobs:
           path: |
             */build/reports/tests/test/
             */build/reports/jacoco/test/
+            */build/reports/checkstyle/
+            */build/reports/spotbugs/
           retention-days: 14
           if-no-files-found: warn
