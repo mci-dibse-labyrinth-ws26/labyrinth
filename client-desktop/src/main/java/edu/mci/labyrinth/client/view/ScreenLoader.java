@@ -73,8 +73,11 @@ public final class ScreenLoader {
         releaseCurrent.run();
         releaseCurrent = () -> { };
         Object controller = switch (screen) {
-            case CONNECTION -> new ConnectionController(new ConnectionViewModel(
-                    navigator, session, serverSource, background, Platform::runLater));
+            case CONNECTION -> {
+                client.disconnect();
+                yield new ConnectionController(new ConnectionViewModel(
+                        navigator, session, serverSource, background, Platform::runLater));
+            }
             case LOGIN -> {
                 LoginViewModel viewModel = new LoginViewModel(navigator, session, client);
                 releaseCurrent = viewModel::dispose;
