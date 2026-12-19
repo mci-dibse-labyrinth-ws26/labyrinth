@@ -47,3 +47,4 @@ Thumbs.db
 local.properties
 logs/
 server.properties
+client.properties
