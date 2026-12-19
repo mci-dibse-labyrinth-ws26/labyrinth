@@ -4,6 +4,7 @@
 plugins {
     java
     jacoco
+    checkstyle
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -51,4 +52,11 @@ tasks.jacocoTestReport {
 // und damit build (AIP6-67).
 tasks.check {
     dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+// Statische Analyse mit Checkstyle (NF-09, AIP6-59). Regeln stehen in
+// config/checkstyle/checkstyle.xml. Jeder Verstoß lässt check und damit
+// build scheitern.
+checkstyle {
+    toolVersion = libs.findVersion("checkstyle").get().requiredVersion
 }

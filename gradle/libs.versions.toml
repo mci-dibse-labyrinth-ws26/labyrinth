@@ -4,6 +4,7 @@ javafx = "21.0.12"
 jackson = "2.21.8"
 javalin = "7.3.0"
 logback = "1.6.8"
+checkstyle = "14.4.0"
 
 [libraries]
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
