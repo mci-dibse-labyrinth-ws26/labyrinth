@@ -1,5 +1,7 @@
 # Das verrückte Labyrinth
 
+[![Build](https://github.com/mci-dibse-labyrinth-ws26/labyrinth/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mci-dibse-labyrinth-ws26/labyrinth/actions/workflows/build.yml?query=branch%3Amain)
+
 Verteilte Umsetzung des Spiels "Das verrückte Labyrinth" als Client-Server-Anwendung.
 
 Advanced Integrative Project, Master Digital Business & Software Engineering, MCI Innsbruck, WS 2026.
