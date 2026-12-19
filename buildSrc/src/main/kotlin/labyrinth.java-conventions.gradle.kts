@@ -1,3 +1,7 @@
+import com.github.spotbugs.snom.Confidence
+import com.github.spotbugs.snom.SpotBugsTask
+
+
 // Gemeinsame Einstellungen für alle Java-Module im Projekt.
 // Ein Modul übernimmt sie mit: plugins{ id("labyrinth.java-conventions") }
 
@@ -5,6 +9,7 @@ plugins {
     java
     jacoco
     checkstyle
+    id("com.github.spotbugs")
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -59,4 +64,23 @@ tasks.check {
 // build scheitern.
 checkstyle {
     toolVersion = libs.findVersion("checkstyle").get().requiredVersion
+}
+
+// Statische Analyse mit SpotBugs (NF-09, AIP6-59). Gemeldet werden nur
+// Befunde hoher Priorität, also echte Fehlerquellen; jeder Befund lässt
+// check und damit build scheitern. Nur Produktivcode: Tests machen absichtlich
+// Dinge, die SpotBugs bemängelt (etwa ein Random mit festem Seed zum Vergleichen).
+spotbugs {
+    toolVersion = libs.findVersion("spotbugs").get().requiredVersion
+    reportLevel = Confidence.HIGH
+}
+
+tasks.named("spotbugsTest") {
+    enabled = false
+}
+
+tasks.withType<SpotBugsTask>().configureEach {
+    reports.create("html") {
+        required = true
+    }
 }
