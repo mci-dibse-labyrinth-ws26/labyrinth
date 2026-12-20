@@ -81,6 +81,7 @@ public class ClientApp extends Application {
         session.usernameProperty().set(saved.username());
         session.directoryUrlProperty().addListener(obs -> save(store, session));
         session.usernameProperty().addListener(obs -> save(store, session));
+        save(store, session);
         HttpClient http = HttpClient.newBuilder()
                 .connectTimeout(DIRECTORY_CONNECT_TIMEOUT)
                 .build();
