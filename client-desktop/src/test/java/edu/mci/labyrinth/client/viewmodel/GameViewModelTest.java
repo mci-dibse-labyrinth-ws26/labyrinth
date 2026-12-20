@@ -26,6 +26,7 @@ import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.core.Treasure;
 import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
 import edu.mci.labyrinth.protocol.model.Board;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -112,6 +113,40 @@ class GameViewModelTest {
         assertEquals(1, viewModel.remainingTreasures().get(PlayerColor.BLUE));
         assertEquals(List.of(), viewModel.bonusInventory().get(PlayerColor.RED));
         assertEquals(List.of(BonusType.BEAM), viewModel.bonusInventory().get(PlayerColor.BLUE));
+    }
+
+    @Test
+    void showsAChangedConnectionBeforeTheNextState() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+
+        game.server.deliver(new PlayerUpdatedMessage(
+                new PlayerUpdatedMessage.Data(ANNA_ID, null, false)));
+
+        assertEquals(new PlayerInfo("Anna", PlayerColor.BLUE, false, false, false),
+                viewModel.players().get(1));
+
+        game.server.deliver(new PlayerUpdatedMessage(
+                new PlayerUpdatedMessage.Data(ANNA_ID, true, null)));
+
+        assertEquals(new PlayerInfo("Anna", PlayerColor.BLUE, false, true, false),
+                viewModel.players().get(1));
+        assertEquals(new PlayerInfo("Julia", PlayerColor.RED, false, false, true),
+                viewModel.players().get(0));
+    }
+
+    @Test
+    void ignoresAnUpdateOfAnUnknownPlayer() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
+        List<PlayerInfo> before = List.copyOf(viewModel.players());
+
+        game.server.deliver(new PlayerUpdatedMessage(
+                new PlayerUpdatedMessage.Data("nobody", true, false)));
+
+        assertEquals(before, viewModel.players());
     }
 
     @Test

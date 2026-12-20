@@ -143,7 +143,7 @@ public final class GameViewModel {
 
     /** Shown in the own move phase. */
     static final String CHOOSE_FIELD_TEXT =
-            "Du bist am Zug: ein hervorgehobenes Feld anklicken oder stehen bleiben.";
+            "Du bist am Zug: ein hervorgehobenes Feld wählen oder stehen bleiben.";
 
     /** Shown after a command was sent until the server answers. */
     static final String WAITING_FOR_SERVER_TEXT = "Warte auf den Server …";
@@ -840,11 +840,36 @@ public final class GameViewModel {
 
     private void showPlayerUpdate(PlayerUpdatedMessage.Data update) {
         String name = nameOf(update.playerId());
+        applyPlayerUpdate(update);
         if (update.isConnected() != null) {
             addEvent(GameEventTexts.connection(name, update.isConnected()));
         }
         if (update.isAiControlled() != null) {
             addEvent(GameEventTexts.aiMode(name, update.isAiControlled()));
+        }
+    }
+
+    /**
+     * Takes the connection and AI status of a player into the player list right away: the server
+     * sends PLAYER_UPDATED without a new game state, for example when a connection is lost.
+     * Fields missing in the message keep their value.
+     */
+    private void applyPlayerUpdate(PlayerUpdatedMessage.Data update) {
+        PlayerColor color = colors.get(update.playerId());
+        if (color == null) {
+            return;
+        }
+        for (int i = 0; i < players.size(); i++) {
+            PlayerInfo player = players.get(i);
+            if (player.color() == color) {
+                boolean aiControlled = update.isAiControlled() == null
+                        ? player.aiControlled() : update.isAiControlled();
+                boolean connected = update.isConnected() == null
+                        ? player.connected() : update.isConnected();
+                players.set(i, new PlayerInfo(player.name(), color, player.admin(), aiControlled,
+                        connected));
+                return;
+            }
         }
     }
 

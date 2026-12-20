@@ -1,6 +1,7 @@
 package edu.mci.labyrinth.client.view;
 
 import edu.mci.labyrinth.core.Board;
+import edu.mci.labyrinth.core.Direction;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
@@ -22,18 +23,26 @@ import javafx.collections.SetChangeListener;
 import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 
 /**
  * Draws a board of any allowed size with a ring of insertion arrows around it (F-305) and takes
- * the clicks of the move input (F-306).
+ * the clicks and keys of the move input (F-306).
  *
  * <p>The tile size follows the available space, so a 15 x 15 board stays readable at
  * 1280 x 720 pixels (Pflichtenheft 3.3). Arrows show whether they can be chosen, which one is
  * chosen and which one is blocked by the last push; besides the color, the blocked arrow is
  * crossed out and the chosen one is framed, so the states differ without color vision too
  * (NF-07). Reachable fields are highlighted (M-10).
+ *
+ * <p>Everything that can be clicked can also be chosen with the keyboard (NF-07): once the board
+ * has the focus, the arrow keys show a frame and move it over the fields and the arrows, and
+ * Enter or Space acts like a click on the framed cell. While the frame is shown these keys are
+ * consumed, so they neither fire the default button of the screen nor move the focus away;
+ * after a mouse click the frame hides again and Enter keeps confirming the push.
  */
 final class BoardView extends Region {
 
@@ -55,6 +64,10 @@ final class BoardView extends Region {
     private List<Push> insertionPoints = List.of();
     private Consumer<Push> onInsertionClicked = push -> { };
     private Consumer<Position> onFieldClicked = field -> { };
+    /** Keyboard position; created with the first board. */
+    private BoardCursor cursor;
+    /** Whether the keyboard frame is shown: after a key, until the next click. */
+    private boolean keyboardInUse;
 
     /** Size of one cell at the last layout, 0 before the first one. */
     private double cell;
@@ -69,6 +82,12 @@ final class BoardView extends Region {
         insertionEnabled.addListener(this::redraw);
         canvas.setOnMouseClicked(this::clicked);
         canvas.setOnMouseMoved(this::moved);
+        setFocusTraversable(true);
+        setAccessibleText("Spielfeld");
+        setAccessibleHelp("Pfeiltasten bewegen die Auswahl über Felder und Einschubpfeile, "
+                + "Eingabe oder Leertaste wählt.");
+        focusedProperty().addListener(this::redraw);
+        addEventHandler(KeyEvent.KEY_PRESSED, this::keyPressed);
     }
 
     ObjectProperty<Board> boardProperty() {
@@ -141,6 +160,11 @@ final class BoardView extends Region {
             cell = 0;
             return;
         }
+        if (cursor == null) {
+            cursor = new BoardCursor(current.rows(), current.cols());
+        } else {
+            cursor.resize(current.rows(), current.cols());
+        }
         double width = getWidth() - snappedLeftInset() - snappedRightInset();
         double height = getHeight() - snappedTopInset() - snappedBottomInset();
         cell = Math.floor(Math.min(width / (current.cols() + 2),
@@ -209,6 +233,11 @@ final class BoardView extends Region {
                 TilePainter.paintFigure(g, color, cx, cy, cell * FIGURE_RADIUS);
             });
         }
+
+        if (keyboardInUse && isFocused() && cursor != null) {
+            cursor.position().ifPresent(at ->
+                    TilePainter.paintKeyboardFrame(g, x(at.column()), y(at.row()), cell));
+        }
     }
 
     private void paintMovedLine(GraphicsContext g, Board current, Push push) {
@@ -225,12 +254,66 @@ final class BoardView extends Region {
         if (current == null || cell <= 0) {
             return;
         }
+        requestFocus();
+        keyboardInUse = false;
         Position field = cellAt(event.getX(), event.getY());
+        if (cursor != null) {
+            // The keyboard continues where the mouse clicked.
+            cursor.place(field);
+        }
+        choose(current, field);
+        requestLayout();
+    }
+
+    private void keyPressed(KeyEvent event) {
+        Board current = board.get();
+        if (current == null || cursor == null) {
+            return;
+        }
+        Direction direction = switch (event.getCode()) {
+            case UP, KP_UP -> Direction.UP;
+            case DOWN, KP_DOWN -> Direction.DOWN;
+            case LEFT, KP_LEFT -> Direction.LEFT;
+            case RIGHT, KP_RIGHT -> Direction.RIGHT;
+            default -> null;
+        };
+        boolean choose = event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE;
+        boolean frameShown = keyboardInUse && cursor.position().isPresent();
+        if (direction == null && (!choose || !frameShown)) {
+            // Without the frame, Enter still fires the default button ("Einschieben").
+            return;
+        }
+        event.consume();
+        keyboardInUse = true;
+        if (cursor.position().isEmpty()) {
+            cursor.placeAtStart(highlighted == null ? List.of() : highlighted,
+                    choosableArrowCells(current));
+        } else if (frameShown && direction != null) {
+            cursor.move(direction);
+        } else if (frameShown) {
+            cursor.position().ifPresent(at -> choose(current, at));
+        }
+        // Otherwise the first arrow key only shows where the frame is.
+        requestLayout();
+    }
+
+    /** Acts on a cell like a click: a field is chosen as target, an arrow as insertion point. */
+    private void choose(Board current, Position field) {
         if (current.contains(field)) {
             onFieldClicked.accept(field);
         } else {
             insertionAt(current, field).ifPresent(onInsertionClicked);
         }
+    }
+
+    private List<Position> choosableArrowCells(Board current) {
+        if (!insertionEnabled.get()) {
+            return List.of();
+        }
+        return insertionPoints.stream()
+                .filter(push -> !push.equals(blockedPush.get()))
+                .map(push -> arrowCell(current, push))
+                .toList();
     }
 
     private void moved(MouseEvent event) {

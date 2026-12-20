@@ -93,6 +93,14 @@ final class MiniWebSocketServer implements AutoCloseable {
         writeFrame(true, CONTINUATION, second.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Sends the start of a text message in several frames without ever finishing it. */
+    void sendUnfinished(String... parts) throws IOException {
+        for (int i = 0; i < parts.length; i++) {
+            writeFrame(false, i == 0 ? TEXT : CONTINUATION,
+                    parts[i].getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     void sendClose(int statusCode, String reason) throws IOException {
         byte[] text = reason.getBytes(StandardCharsets.UTF_8);
         ByteBuffer payload = ByteBuffer.allocate(2 + text.length);

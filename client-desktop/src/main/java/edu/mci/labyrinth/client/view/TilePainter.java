@@ -55,6 +55,7 @@ final class TilePainter {
     private static final Color REACHABLE_LINE = Color.web("#5cd18a");
     private static final Color MOVED_LINE = Color.web("#e3b341", 0.85);
     private static final Color TARGET_RING = Color.web("#e3b341");
+    private static final Color KEYBOARD_FRAME = Color.WHITE;
 
     private TilePainter() {
     }
@@ -241,6 +242,22 @@ final class TilePainter {
         g.setLineDashes(6, 4);
         g.strokeRect(x + 1, y + 1, width - 2, height - 2);
         g.setLineDashes((double[]) null);
+    }
+
+    /**
+     * Frames the cell under the keyboard cursor: white with a dark edge, so it stands out on
+     * light paths, dark walls, highlighted fields and arrows alike (NF-07).
+     */
+    static void paintKeyboardFrame(GraphicsContext g, double x, double y, double size) {
+        double line = Math.max(2, size * 0.07);
+        double inset = line / 2 + 1;
+        double arc = size * 0.16;
+        g.setStroke(OUTLINE);
+        g.setLineWidth(line + 2);
+        g.strokeRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset, arc, arc);
+        g.setStroke(KEYBOARD_FRAME);
+        g.setLineWidth(line);
+        g.strokeRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset, arc, arc);
     }
 
     static void paintTarget(GraphicsContext g, double x, double y, double size) {

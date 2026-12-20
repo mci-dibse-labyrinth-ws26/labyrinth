@@ -4,6 +4,7 @@ import edu.mci.labyrinth.client.model.ServerEntry;
 import edu.mci.labyrinth.protocol.codec.InvalidMessageException;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
+import java.net.ProtocolException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
@@ -23,6 +24,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * protocol module, and commands are encoded the same way. Messages of an unknown type are
  * ignored (A-46). Messages that cannot be decoded are logged and dropped, so one faulty message
  * from a server of another group does not end the connection (F-314).
+ *
+ * <p>A message may arrive in several frames. The parts are collected only up to
+ * {@value #MAX_MESSAGE_CHARS} characters; a server that sends more ends the connection, so it
+ * cannot fill the memory of the client before decoding even starts.
  */
 public final class WebSocketConnector implements ServerConnector {
 
@@ -35,9 +40,17 @@ public final class WebSocketConnector implements ServerConnector {
     /** How long closing waits for pending commands and the close frame. */
     static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(2);
 
+    /**
+     * Longest message the client accepts, in characters. A game state of a 15 x 15 board with
+     * four players is far smaller; the margin leaves room for servers that format their JSON
+     * generously.
+     */
+    public static final int MAX_MESSAGE_CHARS = 1 << 20;
+
     private static final System.Logger LOG = System.getLogger(WebSocketConnector.class.getName());
 
     private final HttpClient http;
+    private final int maxMessageChars;
     private final MessageCodec codec = new MessageCodec();
 
     /**
@@ -53,7 +66,21 @@ public final class WebSocketConnector implements ServerConnector {
      * @param http client that opens the WebSocket connections
      */
     public WebSocketConnector(HttpClient http) {
+        this(http, MAX_MESSAGE_CHARS);
+    }
+
+    /**
+     * Creates a connector with a different message limit, for tests.
+     *
+     * @param http client that opens the WebSocket connections
+     * @param maxMessageChars longest message accepted, in characters
+     */
+    WebSocketConnector(HttpClient http, int maxMessageChars) {
         this.http = Objects.requireNonNull(http, "HTTP client");
+        if (maxMessageChars < 1) {
+            throw new IllegalArgumentException("Message limit must be positive");
+        }
+        this.maxMessageChars = maxMessageChars;
     }
 
     @Override
@@ -68,7 +95,7 @@ public final class WebSocketConnector implements ServerConnector {
             return CompletableFuture.failedFuture(e);
         }
         LOG.log(System.Logger.Level.INFO, "Connecting to {0}", uri);
-        Connection connection = new Connection(codec, listener);
+        Connection connection = new Connection(codec, listener, maxMessageChars);
         return http.newWebSocketBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
                 .buildAsync(uri, connection)
@@ -97,6 +124,7 @@ public final class WebSocketConnector implements ServerConnector {
 
         private final MessageCodec codec;
         private final ServerConnection.Listener listener;
+        private final int maxMessageChars;
         private final StringBuilder pendingText = new StringBuilder();
         private final AtomicBoolean closed = new AtomicBoolean();
         private final Object sendLock = new Object();
@@ -107,9 +135,10 @@ public final class WebSocketConnector implements ServerConnector {
         /** Completes when the last command was handed to the network; guarded by sendLock. */
         private CompletableFuture<WebSocket> lastSend;
 
-        Connection(MessageCodec codec, ServerConnection.Listener listener) {
+        Connection(MessageCodec codec, ServerConnection.Listener listener, int maxMessageChars) {
             this.codec = codec;
             this.listener = listener;
+            this.maxMessageChars = maxMessageChars;
         }
 
         @Override
@@ -126,6 +155,14 @@ public final class WebSocketConnector implements ServerConnector {
         @Override
         public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
             // A message may arrive in several parts; only the last part completes it.
+            if (data.length() > maxMessageChars - pendingText.length()) {
+                pendingText.setLength(0);
+                pendingText.trimToSize();
+                onError(socket, new ProtocolException(
+                        "Message from server is longer than " + maxMessageChars + " characters"));
+                socket.abort();
+                return null;
+            }
             pendingText.append(data);
             if (last) {
                 String text = pendingText.toString();
