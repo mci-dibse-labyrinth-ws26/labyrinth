@@ -303,4 +303,51 @@ public final class LobbyViewModel {
         }
         errorMessage.set(text);
     }
+<<<<<<< HEAD
+=======
+
+    private void openGame(GameStartedMessage.Data start) {
+        List<PlayerColor> colors = players.stream().map(PlayerInfo::color).toList();
+        GameConfig config = placeholderConfig(start.rows(), start.cols(), colors.size(),
+                treasuresPerPlayer.get());
+        if (config == null) {
+            errorMessage.set("Die Partie hat begonnen, die Spielansicht kann sie aber nicht "
+                    + "darstellen.");
+            return;
+        }
+        session.gameSetupProperty().set(gameFactory.apply(config, colors));
+        session.gameDurationSecondsProperty().set(
+                secondsUntil(start.gameEndTime(), Instant.now()));
+        navigator.goTo(Screen.GAME);
+    }
+
+    /**
+     * Returns the configuration of the placeholder game shown until the game view follows the
+     * server (AIP6-39).
+     *
+     * <p>Board size and players come from the server. The number of treasures does not:
+     * {@code GAME_STARTED} does not carry it, and players other than the admin only know their
+     * local default. Starting from the given number, the largest number of treasures per player
+     * that fits the board is used, so every board the server accepts can be shown. The admin
+     * keeps the number they sent, because it was checked before sending.
+     *
+     * @param rows rows of the board from {@code GAME_STARTED}
+     * @param cols columns of the board from {@code GAME_STARTED}
+     * @param playerCount number of players in the lobby
+     * @param preferredTreasures treasures per player to use if they fit the board
+     * @return a valid configuration, or {@code null} if no number of treasures makes board and
+     *     players valid
+     */
+    static GameConfig placeholderConfig(int rows, int cols, int playerCount,
+            int preferredTreasures) {
+        for (int treasures = Math.max(preferredTreasures, 1); treasures >= 1; treasures--) {
+            try {
+                return new GameConfig(rows, cols, playerCount, treasures);
+            } catch (InvalidConfigException e) {
+                // Too many treasures for this board, or board and players are invalid anyway.
+            }
+        }
+        return null;
+    }
+>>>>>>> feat/AIP6-38-client-verbindung-lobby
 }
