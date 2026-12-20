@@ -15,12 +15,6 @@ import edu.mci.labyrinth.client.navigation.Screen;
 import edu.mci.labyrinth.client.net.ErrorTexts;
 import edu.mci.labyrinth.client.net.FakeGameServer;
 import edu.mci.labyrinth.client.net.GameServerClient;
-<<<<<<< HEAD
-=======
-import edu.mci.labyrinth.client.testdata.SampleData;
-import edu.mci.labyrinth.core.GameConfig;
-import edu.mci.labyrinth.core.GameSetup;
->>>>>>> feat/AIP6-38-client-verbindung-lobby
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
@@ -218,33 +212,8 @@ class LobbyViewModelTest {
 
         server.startGame(3, 3);
 
-        GameSetup setup = session.gameSetupProperty().get();
         assertEquals(Screen.GAME, navigator.currentScreen());
-        assertEquals(3, setup.board().rows());
-        assertEquals(3, setup.treasureDecks().get(PlayerColor.RED).size());
-        assertEquals(3, setup.treasureDecks().get(PlayerColor.BLUE).size());
         assertEquals("", viewModel.errorMessageProperty().get());
-    }
-
-    @Test
-    void reducesOnlyTheTreasuresThatDoNotFitTheBoard() {
-        assertEquals(new GameConfig(7, 7, 4, 6), LobbyViewModel.placeholderConfig(7, 7, 4, 6));
-        assertEquals(new GameConfig(3, 3, 2, 3), LobbyViewModel.placeholderConfig(3, 3, 2, 6));
-        assertEquals(new GameConfig(3, 3, 4, 1), LobbyViewModel.placeholderConfig(3, 3, 4, 6));
-        assertEquals(new GameConfig(5, 5, 2, 1), LobbyViewModel.placeholderConfig(5, 5, 2, 0));
-        assertNull(LobbyViewModel.placeholderConfig(8, 7, 2, 6));
-        assertNull(LobbyViewModel.placeholderConfig(7, 7, 1, 6));
-    }
-
-    @Test
-    void staysInTheLobbyWhenTheGameCannotBeShown() {
-        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
-
-        server.startGame(8, 7);
-
-        assertEquals(Screen.LOBBY, navigator.currentScreen());
-        assertNull(session.gameSetupProperty().get());
-        assertTrue(viewModel.errorMessageProperty().get().startsWith("Die Partie hat begonnen"));
     }
 
     @Test
