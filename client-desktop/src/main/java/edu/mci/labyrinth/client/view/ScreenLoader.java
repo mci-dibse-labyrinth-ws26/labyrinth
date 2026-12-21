@@ -5,7 +5,6 @@ import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
 import edu.mci.labyrinth.client.net.GameServerClient;
-import edu.mci.labyrinth.client.testdata.SampleData;
 import edu.mci.labyrinth.client.viewmodel.ConnectionViewModel;
 import edu.mci.labyrinth.client.viewmodel.GameViewModel;
 import edu.mci.labyrinth.client.viewmodel.LobbyViewModel;
@@ -13,6 +12,7 @@ import edu.mci.labyrinth.client.viewmodel.LoginViewModel;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URL;
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -84,12 +84,20 @@ public final class ScreenLoader {
                 yield new LoginController(viewModel);
             }
             case LOBBY -> {
-                LobbyViewModel viewModel =
-                        new LobbyViewModel(navigator, session, client, SampleData::gameSetup);
+                LobbyViewModel viewModel = new LobbyViewModel(navigator, session, client);
                 releaseCurrent = viewModel::dispose;
                 yield new LobbyController(viewModel);
             }
-            case GAME -> new GameController(new GameViewModel(navigator, session));
+            case GAME -> {
+                GameViewModel viewModel =
+                        new GameViewModel(navigator, session, client, Clock.systemUTC());
+                GameController gameController = new GameController(viewModel);
+                releaseCurrent = () -> {
+                    gameController.stop();
+                    viewModel.dispose();
+                };
+                yield gameController;
+            }
         };
         FXMLLoader loader = new FXMLLoader(resource(fxmlFile(screen)));
         loader.setController(controller);

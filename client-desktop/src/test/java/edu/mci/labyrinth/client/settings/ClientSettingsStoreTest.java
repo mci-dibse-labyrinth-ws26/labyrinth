@@ -55,6 +55,14 @@ class ClientSettingsStoreTest {
     }
 
     @Test
+    void reportsAFileWithABrokenEscape() throws IOException {
+        Path file = folder.resolve("client.properties");
+        Files.write(file, List.of("username=\\u12GG"), StandardCharsets.UTF_8);
+
+        assertThrows(UncheckedIOException.class, () -> new ClientSettingsStore(file).load());
+    }
+
+    @Test
     void usesTheFileInTheWorkingDirectory() {
         assertEquals(Path.of("client.properties"),
                 ClientSettingsStore.inWorkingDirectory().file());

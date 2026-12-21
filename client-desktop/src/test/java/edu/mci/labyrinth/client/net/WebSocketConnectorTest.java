@@ -14,8 +14,10 @@ import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.ProtocolException;
 import java.net.ServerSocket;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.WebSocketHandshakeException;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutionException;
@@ -83,6 +85,13 @@ class WebSocketConnectorTest {
         return connector.connect(entry, listener).get(5, TimeUnit.SECONDS);
     }
 
+    private ServerConnection connectWithLimit(int maxMessageChars) throws Exception {
+        WebSocketConnector limited =
+                new WebSocketConnector(HttpClient.newHttpClient(), maxMessageChars);
+        ServerEntry entry = ServerEntry.direct("localhost", server.port());
+        return limited.connect(entry, listener).get(5, TimeUnit.SECONDS);
+    }
+
     @Test
     @Tag("F-203")
     void opensTheGameEndpoint() throws Exception {
@@ -126,6 +135,39 @@ class WebSocketConnectorTest {
         server.sendInTwoParts(SERVER_INFO.substring(0, 20), SERVER_INFO.substring(20));
 
         assertInstanceOf(ServerInfoMessage.class, listener.next());
+    }
+
+    @Test
+    @Tag("NF-05")
+    void acceptsAMessageUpToTheLimit() throws Exception {
+        server = MiniWebSocketServer.greeting();
+        connectWithLimit(SERVER_INFO.length());
+        assertEquals("open", listener.next());
+
+        server.sendInTwoParts(SERVER_INFO.substring(0, 20), SERVER_INFO.substring(20));
+
+        assertInstanceOf(ServerInfoMessage.class, listener.next());
+    }
+
+    @Test
+    @Tag("NF-05")
+    void endsTheConnectionWhenAMessageGrowsBeyondTheLimit() throws Exception {
+        server = MiniWebSocketServer.greeting();
+        connectWithLimit(50);
+        assertEquals("open", listener.next());
+
+        // The message never ends: without a limit the client would collect it forever.
+        server.sendUnfinished("x".repeat(30), "x".repeat(30));
+
+        assertInstanceOf(ProtocolException.class, listener.next());
+        assertNull(listener.nextOrNull());
+    }
+
+    @Test
+    void rejectsALimitBelowOneCharacter() {
+        HttpClient http = HttpClient.newHttpClient();
+
+        assertThrows(IllegalArgumentException.class, () -> new WebSocketConnector(http, 0));
     }
 
     @Test

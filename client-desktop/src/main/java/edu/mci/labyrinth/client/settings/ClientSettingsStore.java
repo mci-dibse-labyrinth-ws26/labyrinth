@@ -64,7 +64,8 @@ public final class ClientSettingsStore {
      * Loads the settings.
      *
      * @return the saved settings; {@link ClientSettings#EMPTY} for a missing file
-     * @throws UncheckedIOException if the file exists but cannot be read
+     * @throws UncheckedIOException if the file exists but cannot be read, also if it is not a
+     *     valid properties file (for example a broken Unicode escape)
      */
     public ClientSettings load() {
         if (!Files.exists(file)) {
@@ -75,6 +76,10 @@ public final class ClientSettingsStore {
             properties.load(reader);
         } catch (IOException e) {
             throw new UncheckedIOException("Settings file " + file + " cannot be read", e);
+        } catch (IllegalArgumentException e) {
+            // Properties.load reports a malformed Unicode escape this way.
+            throw new UncheckedIOException("Settings file " + file + " cannot be read",
+                    new IOException(e.getMessage(), e));
         }
         return new ClientSettings(properties.getProperty(DIRECTORY_URL, ""),
                 properties.getProperty(USERNAME, ""));

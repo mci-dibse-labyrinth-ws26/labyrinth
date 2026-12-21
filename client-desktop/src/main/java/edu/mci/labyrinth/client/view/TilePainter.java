@@ -8,17 +8,35 @@ import edu.mci.labyrinth.core.Treasure;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.ArcType;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
 /**
- * Draws tiles, figures, start corners and insertion arrows with own shapes (2.4).
+ * Draws tiles, figures, start corners, insertion arrows and the marks of the move input with
+ * own shapes (2.4).
  *
  * <p>Figures differ in color and shape, so players can be told apart without color vision
  * (NF-07): red circle, blue square, green triangle, yellow diamond.
  */
 final class TilePainter {
+
+    /** How an insertion arrow is shown. */
+    enum ArrowState {
+
+        /** Not the own push phase. */
+        DISABLED,
+
+        /** Can be chosen. */
+        ENABLED,
+
+        /** Chosen for the preview. */
+        SELECTED,
+
+        /** Blocked by the last push (A-08). */
+        BLOCKED
+    }
 
     private static final Color WALL = Color.web("#3b4252");
     private static final Color FIXED_WALL = Color.web("#262c37");
@@ -28,8 +46,16 @@ final class TilePainter {
     private static final Color TREASURE_TEXT = Color.web("#3d2e05");
     private static final Color BONUS = Color.web("#8e6bd8");
     private static final Color BONUS_TEXT = Color.WHITE;
-    private static final Color ARROW = Color.web("#8a94a6");
+    private static final Color ARROW_DISABLED = Color.web("#4c5566");
+    private static final Color ARROW = Color.web("#c9d1dd");
+    private static final Color ARROW_SELECTED = Color.web("#e3b341");
+    private static final Color ARROW_BLOCKED = Color.web("#ff8a80");
     private static final Color OUTLINE = Color.web("#1b1f27");
+    private static final Color REACHABLE_FILL = Color.web("#5cd18a", 0.28);
+    private static final Color REACHABLE_LINE = Color.web("#5cd18a");
+    private static final Color MOVED_LINE = Color.web("#e3b341", 0.85);
+    private static final Color TARGET_RING = Color.web("#e3b341");
+    private static final Color KEYBOARD_FRAME = Color.WHITE;
 
     private TilePainter() {
     }
@@ -151,11 +177,11 @@ final class TilePainter {
         }
     }
 
-    static void paintArrow(GraphicsContext g, Direction direction, double x, double y,
-            double size) {
+    static void paintArrow(GraphicsContext g, Direction direction, ArrowState state, double x,
+            double y, double size) {
         double cx = x + size / 2;
         double cy = y + size / 2;
-        double a = size * 0.22;
+        double a = size * (state == ArrowState.SELECTED ? 0.28 : 0.22);
         double[] xs;
         double[] ys;
         switch (direction) {
@@ -176,7 +202,91 @@ final class TilePainter {
                 ys = new double[] {cy - a, cy + a, cy + a};
             }
         }
-        g.setFill(ARROW);
+        g.setFill(switch (state) {
+            case DISABLED -> ARROW_DISABLED;
+            case ENABLED -> ARROW;
+            case SELECTED -> ARROW_SELECTED;
+            case BLOCKED -> ARROW_DISABLED;
+        });
         g.fillPolygon(xs, ys, 3);
+        if (state == ArrowState.SELECTED) {
+            double inset = Math.max(1, size * 0.08);
+            g.setStroke(ARROW_SELECTED);
+            g.setLineWidth(Math.max(1.5, size * 0.05));
+            g.strokeRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset,
+                    size * 0.2, size * 0.2);
+        } else if (state == ArrowState.BLOCKED) {
+            double c = size * 0.26;
+            g.setStroke(ARROW_BLOCKED);
+            g.setLineWidth(Math.max(2, size * 0.08));
+            g.strokeLine(cx - c, cy - c, cx + c, cy + c);
+            g.strokeLine(cx - c, cy + c, cx + c, cy - c);
+        }
+    }
+
+    static void paintReachable(GraphicsContext g, double x, double y, double size) {
+        double inset = Math.max(1, size * 0.04);
+        double arc = size * 0.14;
+        g.setFill(REACHABLE_FILL);
+        g.fillRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset, arc, arc);
+        g.setStroke(REACHABLE_LINE);
+        g.setLineWidth(Math.max(1.5, size * 0.045));
+        double line = inset + size * 0.03;
+        g.strokeRoundRect(x + line, y + line, size - 2 * line, size - 2 * line, arc, arc);
+    }
+
+    static void paintMovedLine(GraphicsContext g, double x, double y, double width,
+            double height) {
+        g.setStroke(MOVED_LINE);
+        g.setLineWidth(2);
+        g.setLineDashes(6, 4);
+        g.strokeRect(x + 1, y + 1, width - 2, height - 2);
+        g.setLineDashes((double[]) null);
+    }
+
+    /**
+     * Frames the cell under the keyboard cursor: white with a dark edge, so it stands out on
+     * light paths, dark walls, highlighted fields and arrows alike (NF-07).
+     */
+    static void paintKeyboardFrame(GraphicsContext g, double x, double y, double size) {
+        double line = Math.max(2, size * 0.07);
+        double inset = line / 2 + 1;
+        double arc = size * 0.16;
+        g.setStroke(OUTLINE);
+        g.setLineWidth(line + 2);
+        g.strokeRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset, arc, arc);
+        g.setStroke(KEYBOARD_FRAME);
+        g.setLineWidth(line);
+        g.strokeRoundRect(x + inset, y + inset, size - 2 * inset, size - 2 * inset, arc, arc);
+    }
+
+    static void paintTarget(GraphicsContext g, double x, double y, double size) {
+        double r = size * 0.3;
+        g.setStroke(TARGET_RING);
+        g.setLineWidth(Math.max(1.5, size * 0.05));
+        g.setLineDashes(size * 0.08, size * 0.06);
+        g.strokeOval(x + size / 2 - r, y + size / 2 - r, 2 * r, 2 * r);
+        g.setLineDashes((double[]) null);
+    }
+
+    static void paintRotateIcon(GraphicsContext g, double size, boolean clockwise) {
+        double c = size / 2;
+        double r = size * 0.3;
+        g.clearRect(0, 0, size, size);
+        g.setStroke(ARROW);
+        g.setFill(ARROW);
+        g.setLineWidth(Math.max(1.5, size * 0.1));
+        // Three quarters of a circle, open at the top; the head sits at the end of the turn.
+        g.strokeArc(c - r, c - r, 2 * r, 2 * r, 135, 270, ArcType.OPEN);
+        double end = Math.toRadians(clockwise ? 135 : 45);
+        double px = c + r * Math.cos(end);
+        double py = c - r * Math.sin(end);
+        double dx = clockwise ? Math.sin(end) : -Math.sin(end);
+        double dy = clockwise ? Math.cos(end) : -Math.cos(end);
+        double length = size * 0.3;
+        double half = size * 0.2;
+        g.fillPolygon(
+                new double[] {px + dx * length, px - dy * half, px + dy * half},
+                new double[] {py + dy * length, py + dx * half, py - dx * half}, 3);
     }
 }

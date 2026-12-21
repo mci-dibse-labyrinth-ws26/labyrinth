@@ -6,6 +6,7 @@ import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
+import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
@@ -13,6 +14,7 @@ import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.protocol.model.Tile;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -33,6 +35,11 @@ public final class FakeGameServer implements ServerConnector, ServerConnection {
     /** Creates a client that talks to this server and runs every event at once. */
     public GameServerClient newClient() {
         return new GameServerClient(this, Runnable::run);
+    }
+
+    /** Creates a client with the given own clock that talks to this server. */
+    public GameServerClient newClient(InstantSource clock) {
+        return new GameServerClient(this, Runnable::run, clock);
     }
 
     @Override
@@ -96,8 +103,17 @@ public final class FakeGameServer implements ServerConnector, ServerConnection {
     }
 
     public void sendServerInfo() {
+        sendServerInfo("2026-12-14T10:00:00Z");
+    }
+
+    public void sendServerInfo(String serverTime) {
         deliver(new ServerInfoMessage(new ServerInfoMessage.Data(
-                "1.0.0", "2026-12-14T10:00:00Z", "Willkommen")));
+                "1.0.0", serverTime, "Willkommen")));
+    }
+
+    public void sendNextTreasure(Integer treasureId, String name, int remaining) {
+        deliver(new NextTreasureMessage(new NextTreasureMessage.Data(treasureId, name,
+                remaining)));
     }
 
     public void acceptLogin(String playerId, String username, PlayerColor color, boolean admin) {
@@ -114,9 +130,13 @@ public final class FakeGameServer implements ServerConnector, ServerConnection {
     }
 
     public void startGame(int rows, int cols) {
+        startGame(rows, cols, Instant.now().plusSeconds(1800).toString());
+    }
+
+    public void startGame(int rows, int cols, String gameEndTime) {
         Tile spare = new Tile(List.of(Direction.UP, Direction.DOWN), 0, null, null, false);
-        String end = Instant.now().plusSeconds(1800).toString();
-        deliver(new GameStartedMessage(new GameStartedMessage.Data(rows, cols, end, spare)));
+        deliver(new GameStartedMessage(new GameStartedMessage.Data(rows, cols, gameEndTime,
+                spare)));
     }
 
     public void closeByServer() {
