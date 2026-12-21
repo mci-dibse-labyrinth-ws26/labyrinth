@@ -12,17 +12,19 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 /**
- * State the screens of the client share: chosen server, own name and color, the players and
- * the running game.
+ * State the screens of the client share: directory address, chosen server, own name and color,
+ * the players and the running game.
  *
- * <p>One view model writes a value, the view model of the next screen reads it. For now the
- * values come from test data; later the protocol adapter fills them from server events.
+ * <p>One view model writes a value, the view model of the next screen reads it. Players and
+ * own color come from the game server; the game itself is still test data until the game view
+ * follows the server.
  */
 public final class ClientSession {
 
     /** Game duration used until the admin chooses another one (Pflichtenheft 6.6). */
     public static final int DEFAULT_GAME_DURATION_SECONDS = 1800;
 
+    private final StringProperty directoryUrl = new SimpleStringProperty("");
     private final ObjectProperty<ServerEntry> server = new SimpleObjectProperty<>();
     private final StringProperty username = new SimpleStringProperty("");
     private final ObjectProperty<PlayerColor> ownColor = new SimpleObjectProperty<>();
@@ -35,6 +37,15 @@ public final class ClientSession {
      * Creates an empty session without server, name or game.
      */
     public ClientSession() {
+    }
+
+    /**
+     * Returns the address of the directory the server list was last loaded from (F-105).
+     *
+     * @return property of the address, empty until set
+     */
+    public StringProperty directoryUrlProperty() {
+        return directoryUrl;
     }
 
     /**

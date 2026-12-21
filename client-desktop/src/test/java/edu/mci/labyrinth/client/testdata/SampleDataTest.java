@@ -1,11 +1,8 @@
 package edu.mci.labyrinth.client.testdata;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.model.ServerEntry;
 import edu.mci.labyrinth.core.GameConfig;
 import edu.mci.labyrinth.core.GameSetup;
@@ -20,27 +17,6 @@ import org.junit.jupiter.api.Test;
 class SampleDataTest {
 
     private static final List<PlayerColor> TWO_PLAYERS = List.of(PlayerColor.RED, PlayerColor.BLUE);
-
-    @Test
-    @Tag("F-301")
-    void providesServersWithPlayerCounts() {
-        List<ServerEntry> servers = SampleData.servers();
-
-        assertFalse(servers.isEmpty());
-        for (ServerEntry server : servers) {
-            assertTrue(server.currentPlayers() <= server.maxPlayers(), server.name());
-        }
-    }
-
-    @Test
-    @Tag("F-304")
-    void putsTheOwnPlayerFirstAsAdmin() {
-        List<PlayerInfo> players = SampleData.lobbyPlayers("Julia");
-
-        assertEquals("Julia", players.get(0).name());
-        assertTrue(players.get(0).admin());
-        assertEquals(1, players.stream().filter(PlayerInfo::admin).count());
-    }
 
     @Test
     @Tag("F-305")

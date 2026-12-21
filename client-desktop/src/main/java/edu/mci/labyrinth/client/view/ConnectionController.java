@@ -13,12 +13,14 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 
 /**
- * Binds the connection view to its view model (F-301, F-302).
+ * Binds the connection view to its view model (F-301, F-302, F-105).
  */
 final class ConnectionController {
 
     private final ConnectionViewModel viewModel;
 
+    @FXML
+    private TextField directoryField;
     @FXML
     private TableView<ServerEntry> serverTable;
     @FXML
@@ -29,6 +31,8 @@ final class ConnectionController {
     private TableColumn<ServerEntry, String> statusColumn;
     @FXML
     private TableColumn<ServerEntry, String> playersColumn;
+    @FXML
+    private Button refreshButton;
     @FXML
     private Label statusLabel;
     @FXML
@@ -52,6 +56,8 @@ final class ConnectionController {
         playersColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().currentPlayers() + " / " + c.getValue().maxPlayers()));
 
+        directoryField.textProperty().bindBidirectional(viewModel.directoryUrlProperty());
+        refreshButton.disableProperty().bind(viewModel.loadingProperty());
         serverTable.setItems(viewModel.servers());
         serverTable.setPlaceholder(new Label("Keine Server gefunden"));
         serverTable.getSelectionModel().selectedItemProperty().addListener(

@@ -21,6 +21,8 @@ final class LoginController {
     @FXML
     private Label hintLabel;
     @FXML
+    private Label errorLabel;
+    @FXML
     private Button loginButton;
 
     LoginController(LoginViewModel viewModel) {
@@ -31,8 +33,12 @@ final class LoginController {
     private void initialize() {
         serverLabel.textProperty().bind(viewModel.serverDescriptionProperty());
         usernameField.textProperty().bindBidirectional(viewModel.usernameProperty());
+        usernameField.disableProperty().bind(viewModel.busyProperty());
         hintLabel.textProperty().bind(viewModel.hintProperty());
-        loginButton.disableProperty().bind(viewModel.usernameValidProperty().not());
+        errorLabel.textProperty().bind(viewModel.errorMessageProperty());
+        errorLabel.visibleProperty().bind(viewModel.errorMessageProperty().isNotEmpty());
+        errorLabel.managedProperty().bind(errorLabel.visibleProperty());
+        loginButton.disableProperty().bind(viewModel.canLoginProperty().not());
         Platform.runLater(usernameField::requestFocus);
     }
 

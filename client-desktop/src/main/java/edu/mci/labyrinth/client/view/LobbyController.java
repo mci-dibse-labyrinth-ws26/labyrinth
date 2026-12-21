@@ -57,7 +57,8 @@ final class LobbyController {
         playerList.setItems(viewModel.players());
         playerList.setCellFactory(list -> new PlayerCell(this::statusOf));
 
-        waitingLabel.visibleProperty().bind(viewModel.adminProperty().not());
+        waitingLabel.visibleProperty().bind(
+                viewModel.adminProperty().not().and(viewModel.connectedProperty()));
         waitingLabel.managedProperty().bind(waitingLabel.visibleProperty());
         configCard.visibleProperty().bind(viewModel.adminProperty());
         configCard.managedProperty().bind(configCard.visibleProperty());

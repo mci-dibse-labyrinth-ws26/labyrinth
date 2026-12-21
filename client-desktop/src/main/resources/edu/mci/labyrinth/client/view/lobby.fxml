@@ -58,7 +58,6 @@
                     <Spinner fx:id="bonusSpinner" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
                 </GridPane>
                 <Region VBox.vgrow="ALWAYS"/>
-                <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
                 <Button fx:id="startButton" text="Spiel starten" defaultButton="true"
                         onAction="#startGame" maxWidth="Infinity"/>
             </VBox>
@@ -66,7 +65,8 @@
     </center>
     <bottom>
         <HBox styleClass="button-row">
-            <Button text="Lobby verlassen" onAction="#leave"/>
+            <Button text="Lobby verlassen" onAction="#leave" minWidth="-Infinity"/>
+            <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
         </HBox>
     </bottom>
 </BorderPane>
