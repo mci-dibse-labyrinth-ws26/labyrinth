@@ -8,7 +8,7 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Login with a user name of 1 to 50 characters (F-303). -->
+<!-- Login with a user name of 1 to 50 characters (F-303); rejections as messages (F-308). -->
 <StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
            styleClass="screen">
     <VBox styleClass="card" maxWidth="440" maxHeight="-Infinity">
@@ -17,6 +17,7 @@
         <Label text="Benutzername"/>
         <TextField fx:id="usernameField" promptText="1 bis 50 Zeichen" onAction="#login"/>
         <Label fx:id="hintLabel" styleClass="hint" wrapText="true"/>
+        <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
         <HBox spacing="12" styleClass="button-row">
             <Button text="Zurück" onAction="#back" cancelButton="true"/>
             <Region HBox.hgrow="ALWAYS"/>

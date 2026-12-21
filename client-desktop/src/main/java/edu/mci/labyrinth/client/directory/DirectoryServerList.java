@@ -41,7 +41,21 @@ public final class DirectoryServerList {
      * @param directoryUrl address of the directory, for example {@code http://localhost:8080}
      */
     public DirectoryServerList(String directoryUrl) {
+        this(directoryUrl, HttpClient.newBuilder()
+                .connectTimeout(TIMEOUT)
+                .build());
+    }
+
+    /**
+     * Creates a server list for the given directory that uses an existing HTTP client, so
+     * several lists can share one client.
+     *
+     * @param directoryUrl address of the directory, for example {@code http://localhost:8080}
+     * @param http client for the requests; should have a connect timeout
+     */
+    public DirectoryServerList(String directoryUrl, HttpClient http) {
         Objects.requireNonNull(directoryUrl, "Directory URL must not be null");
+        this.http = Objects.requireNonNull(http, "HTTP client must not be null");
 
         // Remove a trailing slash, so "http://host:8080/" and "http://host:8080" both work.
         String url = directoryUrl.strip();
@@ -49,9 +63,6 @@ public final class DirectoryServerList {
             url = url.substring(0, url.length() - 1);
         }
         this.baseUrl = url;
-        this.http = HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
-                .build();
     }
 
     /**
@@ -72,6 +83,19 @@ public final class DirectoryServerList {
      *         error
      */
     public List<ServerEntry> fetchServers() {
+        return fetch().servers();
+    }
+
+    /**
+     * Fetches the current servers from the directory and tells whether it answered (F-104).
+     *
+     * <p>Unlike {@link #fetchServers()}, the result tells an empty directory apart from one that
+     * cannot be reached, so the player sees why the list is empty (F-308).
+     *
+     * @return the usable servers, or an unreachable result if the address is invalid, the
+     *         directory does not answer, answers with an error or sends no valid list
+     */
+    public ServerListResult fetch() {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + SERVERS_PATH))
                     .timeout(TIMEOUT)
@@ -81,17 +105,18 @@ public final class DirectoryServerList {
             if (response.statusCode() != 200) {
                 LOG.log(System.Logger.Level.WARNING, "Directory {0} answered HTTP {1}", baseUrl,
                         response.statusCode());
-                return List.of();
+                return ServerListResult.unreachable();
             }
-            return toEntries(DirectoryJson.serverListFromJson(response.body()));
+            List<GetServerResponse> servers = DirectoryJson.serverListFromJson(response.body());
+            return ServerListResult.of(toEntries(servers));
         } catch (IOException | IllegalArgumentException exception) {
             LOG.log(System.Logger.Level.WARNING, "Directory {0} is not reachable: {1}", baseUrl,
                     exception.getMessage());
-            return List.of();
+            return ServerListResult.unreachable();
         } catch (InterruptedException exception) {
             // Keep the interrupt flag, so the calling thread can still see it.
             Thread.currentThread().interrupt();
-            return List.of();
+            return ServerListResult.unreachable();
         }
     }
 

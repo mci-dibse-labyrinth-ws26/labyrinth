@@ -1,17 +1,26 @@
 package edu.mci.labyrinth.client.viewmodel;
 
+import static edu.mci.labyrinth.client.net.FakeGameServer.player;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.model.PlayerInfo;
+import edu.mci.labyrinth.client.model.ServerEntry;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
-import edu.mci.labyrinth.client.testdata.SampleData;
-import edu.mci.labyrinth.core.GameSetup;
+import edu.mci.labyrinth.client.net.ErrorTexts;
+import edu.mci.labyrinth.client.net.FakeGameServer;
+import edu.mci.labyrinth.client.net.GameServerClient;
 import edu.mci.labyrinth.core.PlayerColor;
+import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
+import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
+import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -20,40 +29,76 @@ import org.junit.jupiter.api.Test;
 @Tag("F-304")
 class LobbyViewModelTest {
 
+    private static final ServerEntry SERVER = ServerEntry.direct("localhost", 9000);
+    private static final LobbyPlayer JULIA =
+            player("p1", "Julia", edu.mci.labyrinth.protocol.model.PlayerColor.RED, true);
+    private static final LobbyPlayer ANNA =
+            player("p2", "Anna", edu.mci.labyrinth.protocol.model.PlayerColor.BLUE, false);
+
     private final Navigator navigator = new Navigator(Screen.CONNECTION);
     private final ClientSession session = new ClientSession();
+    private final FakeGameServer server = new FakeGameServer();
+    private final GameServerClient client = server.newClient();
 
     @BeforeEach
-    void login() {
+    void openLobby() {
         navigator.goTo(Screen.LOGIN);
         navigator.goTo(Screen.LOBBY);
         session.usernameProperty().set("Julia");
     }
 
-    private LobbyViewModel lobbyWith(List<PlayerInfo> players) {
-        return new LobbyViewModel(navigator, session, name -> players, SampleData::gameSetup);
+    /** Logs in as Julia, delivers the lobby and opens the lobby view. */
+    private LobbyViewModel lobbyWith(boolean canStart, LobbyPlayer... players) {
+        server.logIn(client, SERVER, JULIA);
+        server.sendLobby(canStart, players);
+        return new LobbyViewModel(navigator, session, client);
     }
 
-    private static PlayerInfo player(String name, PlayerColor color, boolean admin) {
-        return new PlayerInfo(name, color, admin, false, true);
+    private static LobbyPlayer notAdmin(LobbyPlayer player) {
+        return new LobbyPlayer(player.playerId(), player.username(), player.playerColor(), false,
+                player.isAiControlled(), player.isConnected());
+    }
+
+    private static LobbyPlayer asAdmin(LobbyPlayer player) {
+        return new LobbyPlayer(player.playerId(), player.username(), player.playerColor(), true,
+                player.isAiControlled(), player.isConnected());
     }
 
     @Test
     void showsAllPlayersWithTheirStatus() {
-        LobbyViewModel viewModel =
-                new LobbyViewModel(navigator, session, SampleData::lobbyPlayers,
-                        SampleData::gameSetup);
+        LobbyPlayer bot = new LobbyPlayer("p3", "Bot Berta",
+                edu.mci.labyrinth.protocol.model.PlayerColor.GREEN, false, true, true);
+        LobbyPlayer away = new LobbyPlayer("p4", "Chris",
+                edu.mci.labyrinth.protocol.model.PlayerColor.YELLOW, false, false, false);
 
-        assertEquals(SampleData.lobbyPlayers("Julia"), viewModel.players());
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA, bot, away);
+
+        assertEquals(List.of(
+                new PlayerInfo("Julia", PlayerColor.RED, true, false, true),
+                new PlayerInfo("Anna", PlayerColor.BLUE, false, false, true),
+                new PlayerInfo("Bot Berta", PlayerColor.GREEN, false, true, true),
+                new PlayerInfo("Chris", PlayerColor.YELLOW, false, false, false)),
+                viewModel.players());
         assertEquals("Julia", viewModel.ownPlayerProperty().get().name());
         assertEquals(PlayerColor.RED, session.ownColorProperty().get());
         assertEquals(viewModel.players(), session.players());
     }
 
     @Test
+    void followsTheLobbyOfTheServer() {
+        LobbyViewModel viewModel = lobbyWith(false, JULIA);
+
+        server.sendLobby(true, JULIA, ANNA);
+        server.deliver(new PlayerUpdatedMessage(new PlayerUpdatedMessage.Data("p2", true, null)));
+
+        assertEquals(2, viewModel.players().size());
+        assertTrue(viewModel.players().get(1).aiControlled());
+        assertEquals(viewModel.players(), session.players());
+    }
+
+    @Test
     void letsTheAdminStartWithTwoPlayers() {
-        LobbyViewModel viewModel = lobbyWith(List.of(
-                player("Julia", PlayerColor.RED, true), player("Anna", PlayerColor.BLUE, false)));
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
 
         assertTrue(viewModel.adminProperty().get());
         assertTrue(viewModel.canStartProperty().get());
@@ -62,33 +107,43 @@ class LobbyViewModelTest {
     @Test
     @Tag("V-14")
     void needsTwoPlayersToStart() {
-        LobbyViewModel viewModel = lobbyWith(List.of(player("Julia", PlayerColor.RED, true)));
+        LobbyViewModel viewModel = lobbyWith(false, JULIA);
 
         assertTrue(viewModel.adminProperty().get());
         assertFalse(viewModel.canStartProperty().get());
 
         viewModel.startGame();
+        assertFalse(server.lastSent() instanceof StartGameMessage);
         assertEquals(Screen.LOBBY, navigator.currentScreen());
     }
 
     @Test
     @Tag("V-13")
     void hidesTheStartFromOtherPlayers() {
-        LobbyViewModel viewModel = lobbyWith(List.of(
-                player("Anna", PlayerColor.RED, true), player("Julia", PlayerColor.BLUE, false)));
+        LobbyViewModel viewModel = lobbyWith(true, asAdmin(ANNA), notAdmin(JULIA));
 
         assertFalse(viewModel.adminProperty().get());
         assertFalse(viewModel.canStartProperty().get());
-        assertEquals(PlayerColor.BLUE, session.ownColorProperty().get());
+        assertEquals(PlayerColor.RED, session.ownColorProperty().get());
 
         viewModel.startGame();
-        assertEquals(Screen.LOBBY, navigator.currentScreen());
-        assertNull(session.gameSetupProperty().get());
+        assertFalse(server.lastSent() instanceof StartGameMessage);
     }
 
     @Test
-    void handlesAnOwnNameMissingFromTheLobby() {
-        LobbyViewModel viewModel = lobbyWith(List.of(player("Anna", PlayerColor.RED, true)));
+    @Tag("F-207")
+    void showsTheConfigurationWhenTheAdminRoleMovesToTheOwnPlayer() {
+        LobbyViewModel viewModel = lobbyWith(true, asAdmin(ANNA), notAdmin(JULIA));
+
+        server.sendLobby(true, JULIA, notAdmin(ANNA));
+
+        assertTrue(viewModel.adminProperty().get());
+        assertTrue(viewModel.canStartProperty().get());
+    }
+
+    @Test
+    void handlesAnOwnPlayerMissingFromTheLobby() {
+        LobbyViewModel viewModel = lobbyWith(true, ANNA);
 
         assertNull(viewModel.ownPlayerProperty().get());
         assertFalse(viewModel.adminProperty().get());
@@ -97,7 +152,7 @@ class LobbyViewModelTest {
 
     @Test
     void offersTheDefaultConfiguration() {
-        LobbyViewModel viewModel = lobbyWith(List.of(player("Julia", PlayerColor.RED, true)));
+        LobbyViewModel viewModel = lobbyWith(false, JULIA);
 
         assertEquals(7, viewModel.rowsProperty().get());
         assertEquals(7, viewModel.colsProperty().get());
@@ -108,51 +163,126 @@ class LobbyViewModelTest {
     }
 
     @Test
-    void startsTheGameWithTheChosenConfiguration() {
-        LobbyViewModel viewModel = lobbyWith(List.of(
-                player("Julia", PlayerColor.RED, true), player("Anna", PlayerColor.BLUE, false)));
+    void sendsTheChosenConfigurationWithStartGame() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
         viewModel.rowsProperty().set(15);
         viewModel.colsProperty().set(11);
+        viewModel.maxPlayersProperty().set(3);
         viewModel.treasuresPerPlayerProperty().set(4);
         viewModel.gameDurationMinutesProperty().set(10);
+        viewModel.bonusSpawnIntervalProperty().set(0);
 
         viewModel.startGame();
 
-        GameSetup setup = session.gameSetupProperty().get();
-        assertEquals(15, setup.board().rows());
-        assertEquals(11, setup.board().cols());
-        assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE), setup.players());
-        assertEquals(4, setup.treasureDecks().get(PlayerColor.RED).size());
-        assertEquals(600, session.gameDurationSecondsProperty().get());
+        StartGameMessage start = assertInstanceOf(StartGameMessage.class, server.lastSent());
+        assertEquals(new StartGameMessage.Data(new StartGameMessage.BoardSize(15, 11), 3, 4, 600,
+                null, 0), start.data());
+        assertEquals(Screen.LOBBY, navigator.currentScreen());
+        assertFalse(viewModel.canStartProperty().get());
+        assertEquals("", viewModel.errorMessageProperty().get());
+    }
+
+    @Test
+    void opensTheGameWhenTheServerStartsIt() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
+        viewModel.startGame();
+
+        server.startGame(9, 11);
+
+        assertEquals(Screen.GAME, navigator.currentScreen());
+        assertFalse(viewModel.canStartProperty().get());
+        assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE),
+                session.players().stream().map(PlayerInfo::color).toList());
+    }
+
+    @Test
+    void opensTheGameForPlayersWhoAreNotAdmin() {
+        lobbyWith(true, asAdmin(ANNA), notAdmin(JULIA));
+
+        server.startGame(7, 7);
+
+        assertEquals(Screen.GAME, navigator.currentScreen());
+        assertEquals(PlayerColor.RED, session.ownColorProperty().get());
+    }
+
+    @Test
+    void opensASmallGameForPlayersWhoDoNotKnowTheTreasureCount() {
+        LobbyViewModel viewModel = lobbyWith(true, asAdmin(ANNA), notAdmin(JULIA));
+        assertEquals(6, viewModel.treasuresPerPlayerProperty().get());
+
+        server.startGame(3, 3);
+
         assertEquals(Screen.GAME, navigator.currentScreen());
         assertEquals("", viewModel.errorMessageProperty().get());
     }
 
     @Test
     @Tag("V-15")
-    void reportsAnInvalidConfiguration() {
-        LobbyViewModel viewModel = lobbyWith(List.of(
-                player("Julia", PlayerColor.RED, true), player("Anna", PlayerColor.BLUE, false)));
+    void reportsAnInvalidConfigurationWithoutSendingIt() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
         viewModel.rowsProperty().set(3);
         viewModel.colsProperty().set(3);
         viewModel.treasuresPerPlayerProperty().set(6);
 
         viewModel.startGame();
 
+        assertFalse(server.lastSent() instanceof StartGameMessage);
         assertEquals(Screen.LOBBY, navigator.currentScreen());
-        assertNull(session.gameSetupProperty().get());
-        assertFalse(viewModel.errorMessageProperty().get().isEmpty());
+        assertEquals(LobbyViewModel.INVALID_CONFIG_TEXT, viewModel.errorMessageProperty().get());
+    }
+
+    @Test
+    @Tag("F-308")
+    void showsAStartRejectedByTheServer() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
+        viewModel.startGame();
+
+        server.sendError(ErrorCode.INVALID_CONFIG, "START_GAME");
+
+        assertEquals(ErrorTexts.forCode(ErrorCode.INVALID_CONFIG),
+                viewModel.errorMessageProperty().get());
+        assertTrue(viewModel.canStartProperty().get());
+        assertEquals(Screen.LOBBY, navigator.currentScreen());
+    }
+
+    @Test
+    @Tag("F-308")
+    void showsALostConnection() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
+
+        assertTrue(viewModel.connectedProperty().get());
+
+        server.closeByServer();
+
+        assertFalse(viewModel.connectedProperty().get());
+        assertEquals(ErrorTexts.CONNECTION_LOST, viewModel.errorMessageProperty().get());
+        assertTrue(viewModel.players().isEmpty());
+        assertFalse(viewModel.canStartProperty().get());
+        assertEquals(Screen.LOBBY, navigator.currentScreen());
     }
 
     @Test
     void leavesToTheServerSelection() {
-        LobbyViewModel viewModel = lobbyWith(List.of(player("Julia", PlayerColor.RED, true)));
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
 
         viewModel.leave();
 
+        assertInstanceOf(DisconnectMessage.class, server.lastSent());
+        assertTrue(server.isClosed());
         assertEquals(Screen.CONNECTION, navigator.currentScreen());
         assertFalse(navigator.canGoBackProperty().get());
         assertTrue(session.players().isEmpty());
         assertNull(session.ownColorProperty().get());
+    }
+
+    @Test
+    void stopsReactingAfterDispose() {
+        LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
+
+        viewModel.dispose();
+        server.startGame(7, 7);
+
+        assertEquals(Screen.LOBBY, navigator.currentScreen());
+        assertFalse(viewModel.canStartProperty().get());
     }
 }

@@ -11,7 +11,7 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Server selection: list from the directory (F-301) and direct connection (F-302). -->
+<!-- Server selection: list from the directory (F-301, F-105) and direct connection (F-302). -->
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml"
             styleClass="screen">
     <top>
@@ -27,6 +27,11 @@
             </BorderPane.margin>
             <VBox styleClass="card" HBox.hgrow="ALWAYS">
                 <Label text="Serverliste" styleClass="section"/>
+                <HBox spacing="12" styleClass="centered-row">
+                    <Label text="Verzeichnis"/>
+                    <TextField fx:id="directoryField" HBox.hgrow="ALWAYS"
+                               promptText="z. B. http://localhost:8080" onAction="#refresh"/>
+                </HBox>
                 <TableView fx:id="serverTable" VBox.vgrow="ALWAYS">
                     <columnResizePolicy>
                         <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
@@ -39,11 +44,12 @@
                     </columns>
                 </TableView>
                 <HBox spacing="12" styleClass="button-row">
-                    <Button text="Aktualisieren" onAction="#refresh"/>
+                    <Button fx:id="refreshButton" text="Aktualisieren" onAction="#refresh"
+                            minWidth="-Infinity"/>
                     <Label fx:id="statusLabel" styleClass="hint"/>
                     <Region HBox.hgrow="ALWAYS"/>
                     <Button fx:id="connectSelectedButton" text="Verbinden" defaultButton="true"
-                            onAction="#connectToSelected"/>
+                            onAction="#connectToSelected" minWidth="-Infinity"/>
                 </HBox>
             </VBox>
             <VBox styleClass="card" prefWidth="320" minWidth="280">

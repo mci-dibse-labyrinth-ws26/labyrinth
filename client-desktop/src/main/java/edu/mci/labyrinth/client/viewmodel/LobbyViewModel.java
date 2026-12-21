@@ -4,15 +4,17 @@ import edu.mci.labyrinth.client.model.ClientSession;
 import edu.mci.labyrinth.client.model.PlayerInfo;
 import edu.mci.labyrinth.client.navigation.Navigator;
 import edu.mci.labyrinth.client.navigation.Screen;
+import edu.mci.labyrinth.client.net.GameServerClient;
+import edu.mci.labyrinth.client.net.GameServerClient.State;
 import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.GameConfig;
-import edu.mci.labyrinth.core.GameSetup;
 import edu.mci.labyrinth.core.InvalidConfigException;
 import edu.mci.labyrinth.core.PlayerColor;
+import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.model.LobbyPlayer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
-import java.util.function.Function;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -22,12 +24,19 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 /**
  * View model of the lobby: players with color, admin, AI and connection status, and for the
- * admin the game configuration and the start of the game (F-304).
+ * admin the game configuration and the start of the game (F-304, UC-04, UC-05).
+ *
+ * <p>The players come from the game server ({@code LOBBY_STATE}, {@code PLAYER_UPDATED}), so
+ * the admin role can move to the own player while the lobby is open (A-35). Starting sends
+ * {@code START_GAME}; the game view opens for every player once the server announces
+ * {@code GAME_STARTED}. Rejections and a lost connection are shown as messages (F-308).
  */
 public final class LobbyViewModel {
 
@@ -37,14 +46,20 @@ public final class LobbyViewModel {
     /** Bonus interval in rounds used until the admin chooses another one (Pflichtenheft 6.6). */
     public static final int DEFAULT_BONUS_SPAWN_INTERVAL = 3;
 
+    /** Shown when the configuration is rejected before it is sent. */
+    static final String INVALID_CONFIG_TEXT = "Diese Konfiguration ist nicht zulässig. Bitte "
+            + "Spielfeldgröße und Schätze je Spieler prüfen.";
+
     private final Navigator navigator;
     private final ClientSession session;
-    private final BiFunction<GameConfig, List<PlayerColor>, GameSetup> gameFactory;
+    private final GameServerClient client;
 
     private final ObservableList<PlayerInfo> players = FXCollections.observableArrayList();
     private final ReadOnlyObjectWrapper<PlayerInfo> ownPlayer = new ReadOnlyObjectWrapper<>();
     private final ReadOnlyBooleanWrapper admin = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper waitingForStart = new ReadOnlyBooleanWrapper();
     private final ReadOnlyBooleanWrapper canStart = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper connected = new ReadOnlyBooleanWrapper();
     private final ReadOnlyStringWrapper errorMessage = new ReadOnlyStringWrapper("");
 
     private final IntegerProperty rows = new SimpleIntegerProperty(Board.DEFAULT_SIZE);
@@ -57,34 +72,34 @@ public final class LobbyViewModel {
     private final IntegerProperty bonusSpawnInterval =
             new SimpleIntegerProperty(DEFAULT_BONUS_SPAWN_INTERVAL);
 
+    private final ListChangeListener<LobbyPlayer> lobbyListener = change -> showPlayers();
+    private final ChangeListener<State> stateListener = (obs, old, state) -> onStateChanged(state);
+    private final ChangeListener<String> errorListener = (obs, old, text) -> onError(text);
+
     /**
-     * Creates the view model and loads the players of the lobby.
+     * Creates the view model and shows the players the server reported so far.
      *
      * @param navigator navigation between the screens
-     * @param session shared state with the own user name; receives players, own color and game
-     * @param playerSource delivers the lobby players for the own user name; for now test data
-     * @param gameFactory creates the starting state of a game; for now test data
+     * @param session shared state; receives players and own color
+     * @param client connection to the game server with the lobby state
      */
-    public LobbyViewModel(Navigator navigator, ClientSession session,
-            Function<String, List<PlayerInfo>> playerSource,
-            BiFunction<GameConfig, List<PlayerColor>, GameSetup> gameFactory) {
+    public LobbyViewModel(Navigator navigator, ClientSession session, GameServerClient client) {
         this.navigator = Objects.requireNonNull(navigator, "Navigator");
         this.session = Objects.requireNonNull(session, "Session");
-        this.gameFactory = Objects.requireNonNull(gameFactory, "Game factory");
-        Objects.requireNonNull(playerSource, "Player source");
+        this.client = Objects.requireNonNull(client, "Client");
 
-        String ownName = session.usernameProperty().get();
-        players.setAll(playerSource.apply(ownName));
-        ownPlayer.set(players.stream()
-                .filter(player -> player.name().equals(ownName))
-                .findFirst()
-                .orElse(null));
-        admin.set(ownPlayer.get() != null && ownPlayer.get().admin());
+        showPlayers();
+        connected.set(isConnected(client.stateProperty().get()));
+        errorMessage.set(client.errorMessageProperty().get());
         canStart.bind(admin.getReadOnlyProperty()
+                .and(client.canStartProperty())
+                .and(client.stateProperty().isEqualTo(State.IN_LOBBY))
+                .and(waitingForStart.not())
                 .and(Bindings.size(players).greaterThanOrEqualTo(GameConfig.MIN_PLAYERS)));
 
-        session.players().setAll(players);
-        session.ownColorProperty().set(ownPlayer.get() == null ? null : ownPlayer.get().color());
+        client.lobbyPlayers().addListener(lobbyListener);
+        client.stateProperty().addListener(stateListener);
+        client.errorMessageProperty().addListener(errorListener);
     }
 
     /**
@@ -99,7 +114,8 @@ public final class LobbyViewModel {
     /**
      * Returns the own player.
      *
-     * @return read-only property of the own player, {@code null} if the name is not in the lobby
+     * @return read-only property of the own player, {@code null} if the player is not in the
+     *     lobby
      */
     public ReadOnlyObjectProperty<PlayerInfo> ownPlayerProperty() {
         return ownPlayer.getReadOnlyProperty();
@@ -115,8 +131,8 @@ public final class LobbyViewModel {
     }
 
     /**
-     * Returns whether the game can be started: the own player is admin and at least two players
-     * are in the lobby (V-13, V-14).
+     * Returns whether the game can be started: the own player is admin, at least two players
+     * are in the lobby and the server allows the start (V-13, V-14).
      *
      * @return read-only property, {@code true} if {@link #startGame()} is possible
      */
@@ -125,7 +141,16 @@ public final class LobbyViewModel {
     }
 
     /**
-     * Returns the message of the last failed start.
+     * Returns whether the client is still connected to the game server.
+     *
+     * @return read-only property, {@code false} once the connection is lost
+     */
+    public ReadOnlyBooleanProperty connectedProperty() {
+        return connected.getReadOnlyProperty();
+    }
+
+    /**
+     * Returns the message of the last failed start or of a lost connection (F-308).
      *
      * @return read-only property of the German message, empty without error
      */
@@ -188,34 +213,94 @@ public final class LobbyViewModel {
     }
 
     /**
-     * Starts the game with the current configuration and opens the game view. Without the right
-     * to start nothing happens; an invalid configuration sets {@link #errorMessageProperty()}.
+     * Asks the server to start the game with the current configuration ({@code START_GAME}).
+     * Without the right to start nothing happens; a configuration the core already rejects
+     * sets {@link #errorMessageProperty()} and is not sent. The game view opens with
+     * {@code GAME_STARTED}.
      */
     public void startGame() {
         if (!canStart.get()) {
             return;
         }
-        List<PlayerColor> colors = players.stream().map(PlayerInfo::color).toList();
         try {
-            GameConfig config = new GameConfig(rows.get(), cols.get(), colors.size(),
-                    treasuresPerPlayer.get());
-            session.gameSetupProperty().set(gameFactory.apply(config, colors));
+            new GameConfig(rows.get(), cols.get(), players.size(), treasuresPerPlayer.get());
         } catch (InvalidConfigException e) {
-            errorMessage.set("Diese Konfiguration ist nicht zulässig. Bitte Spielfeldgröße und "
-                    + "Schätze je Spieler prüfen.");
+            errorMessage.set(INVALID_CONFIG_TEXT);
             return;
         }
         errorMessage.set("");
-        session.gameDurationSecondsProperty().set(gameDurationMinutes.get() * 60);
-        navigator.goTo(Screen.GAME);
+        StartGameMessage.Data settings = new StartGameMessage.Data(
+                new StartGameMessage.BoardSize(rows.get(), cols.get()),
+                maxPlayers.get(),
+                treasuresPerPlayer.get(),
+                gameDurationMinutes.get() * 60,
+                null,
+                bonusSpawnInterval.get());
+        if (client.startGame(settings)) {
+            waitingForStart.set(true);
+        }
     }
 
     /**
-     * Leaves the lobby and returns to the server selection.
+     * Leaves the lobby with {@code DISCONNECT} and returns to the server selection.
      */
     public void leave() {
+        dispose();
+        client.disconnect();
         session.players().clear();
         session.ownColorProperty().set(null);
         navigator.resetTo(Screen.CONNECTION);
+    }
+
+    /**
+     * Stops listening to the client. Called when the screen is left.
+     */
+    public void dispose() {
+        client.lobbyPlayers().removeListener(lobbyListener);
+        client.stateProperty().removeListener(stateListener);
+        client.errorMessageProperty().removeListener(errorListener);
+        canStart.unbind();
+        canStart.set(false);
+    }
+
+    private void showPlayers() {
+        String ownId = client.ownPlayerId();
+        List<PlayerInfo> infos = new ArrayList<>();
+        PlayerInfo own = null;
+        for (LobbyPlayer player : client.lobbyPlayers()) {
+            PlayerInfo info = new PlayerInfo(player.username(),
+                    PlayerColor.valueOf(player.playerColor().name()),
+                    player.isAdmin(), player.isAiControlled(), player.isConnected());
+            infos.add(info);
+            if (player.playerId().equals(ownId)) {
+                own = info;
+            }
+        }
+        players.setAll(infos);
+        ownPlayer.set(own);
+        admin.set(own != null && own.admin());
+        session.players().setAll(infos);
+        session.ownColorProperty().set(own == null ? null : own.color());
+    }
+
+    private void onStateChanged(State state) {
+        connected.set(isConnected(state));
+        if (state == State.IN_GAME) {
+            waitingForStart.set(false);
+            navigator.goTo(Screen.GAME);
+        } else if (state != State.IN_LOBBY) {
+            waitingForStart.set(false);
+        }
+    }
+
+    private static boolean isConnected(State state) {
+        return state == State.IN_LOBBY || state == State.IN_GAME;
+    }
+
+    private void onError(String text) {
+        if (!text.isEmpty()) {
+            waitingForStart.set(false);
+        }
+        errorMessage.set(text);
     }
 }
