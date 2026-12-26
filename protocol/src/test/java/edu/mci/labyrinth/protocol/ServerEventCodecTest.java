@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import edu.mci.labyrinth.protocol.codec.InvalidMessageException;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.AchievementCatalogMessage;
 import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
@@ -867,6 +868,97 @@ class ServerEventCodecTest {
 
     @Test
     @Tag("M-09")
+    void convertsAchievementCatalogMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: ACHIEVEMENT_CATALOG, example "achievement_catalog".
+        String json = """
+        {
+          "type": "ACHIEVEMENT_CATALOG",
+          "data": {
+            "achievements": [
+              {
+                "achievement": "RUNNER",
+                "description": "Most steps taken during the game"
+              },
+              {
+                "achievement": "PUSHER",
+                "description": "Most pushes during the game, including bonus pushes"
+              }
+            ]
+          }
+        }
+        """;
+
+        AchievementCatalogMessage expected = new AchievementCatalogMessage(
+            new AchievementCatalogMessage.Data(
+                List.of(
+                    new AchievementCatalogMessage.Achievement(
+                        "RUNNER",
+                        "Most steps taken during the game"
+                    ),
+                    new AchievementCatalogMessage.Achievement(
+                        "PUSHER",
+                        "Most pushes during the game, including bonus pushes"
+                    )
+                )
+            )
+        );
+
+        assertRoundTrip(json, AchievementCatalogMessage.class, expected);
+    }
+
+    @Test
+    void convertsEmptyAchievementCatalogInBothDirections() throws Exception {
+        String json = """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[]}}
+        """;
+
+        AchievementCatalogMessage expected = new AchievementCatalogMessage(
+            new AchievementCatalogMessage.Data(List.of())
+        );
+
+        assertRoundTrip(json, AchievementCatalogMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        """
+        {"type":"ACHIEVEMENT_CATALOG"}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":null}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":null}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[null]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"description":"Most steps"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":"RUNNER"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":null,"description":"Most steps"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":"RUNNER","description":null}]}}
+        """
+    })
+    void rejectsIncompleteAchievementCatalog(String json) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
     void convertsAchievementUnlockedMessageInBothDirections() throws Exception {
         // AsyncAPI 2.0.0: ACHIEVEMENT_UNLOCKED, example "achievement_unlocked".
         String json = """
@@ -1068,6 +1160,7 @@ class ServerEventCodecTest {
             Map.entry("BONUS_SPAWNED", BonusSpawnedMessage.class),
             Map.entry("BONUS_COLLECTED", BonusCollectedMessage.class),
             Map.entry("BONUS_USED", BonusUsedMessage.class),
+            Map.entry("ACHIEVEMENT_CATALOG", AchievementCatalogMessage.class),
             Map.entry("TREASURE_FOUND", TreasureFoundMessage.class),
             Map.entry("PLAYER_UPDATED", PlayerUpdatedMessage.class),
             Map.entry("ACHIEVEMENT_UNLOCKED", AchievementUnlockedMessage.class),

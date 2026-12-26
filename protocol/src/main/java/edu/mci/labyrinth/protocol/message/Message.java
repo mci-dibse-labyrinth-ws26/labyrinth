@@ -12,6 +12,7 @@ import edu.mci.labyrinth.protocol.message.command.SetAiModeMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
 import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
+import edu.mci.labyrinth.protocol.message.event.AchievementCatalogMessage;
 import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
@@ -64,6 +65,7 @@ import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
     @JsonSubTypes.Type(value = BonusSpawnedMessage.class, name = "BONUS_SPAWNED"),
     @JsonSubTypes.Type(value = BonusCollectedMessage.class, name = "BONUS_COLLECTED"),
     @JsonSubTypes.Type(value = BonusUsedMessage.class, name = "BONUS_USED"),
+    @JsonSubTypes.Type(value = AchievementCatalogMessage.class, name = "ACHIEVEMENT_CATALOG"),
     @JsonSubTypes.Type(value = TreasureFoundMessage.class, name = "TREASURE_FOUND"),
     @JsonSubTypes.Type(value = PlayerUpdatedMessage.class, name = "PLAYER_UPDATED"),
     @JsonSubTypes.Type(value = AchievementUnlockedMessage.class, name = "ACHIEVEMENT_UNLOCKED"),
