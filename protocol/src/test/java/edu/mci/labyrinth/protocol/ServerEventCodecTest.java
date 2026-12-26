@@ -46,6 +46,7 @@ import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.Tile;
 import edu.mci.labyrinth.protocol.model.Treasure;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -1082,7 +1083,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameOverMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_OVER, example "game_over".
+        // AsyncAPI 4.0.0: GAME_OVER, example "game_over".
         String json = """
         {
           "type": "GAME_OVER",
@@ -1095,12 +1096,37 @@ class ServerEventCodecTest {
                 "playerId": "p-101",
                 "username": "Alice",
                 "totalScore": 135,
+                "isConnected": true,
+                "hasLeft": false,
+                "scoreBreakdown": {
+                  "treasurePoints": 120,
+                  "achievementPoints": 15
+                },
                 "stats": {
                   "stepsTaken": 48,
                   "tilesPushed": 16,
                   "treasuresCollected": 6,
                   "blockedPaths": 8,
-                  "achievements": ["LAEUFER", "SCHIEBER"]
+                  "achievements": ["RUNNER", "PUSHER"]
+                }
+              },
+              {
+                "rank": 2,
+                "playerId": "p-102",
+                "username": "Bob",
+                "totalScore": 40,
+                "isConnected": false,
+                "hasLeft": true,
+                "scoreBreakdown": {
+                  "treasurePoints": 40,
+                  "achievementPoints": 0
+                },
+                "stats": {
+                  "stepsTaken": 21,
+                  "tilesPushed": 7,
+                  "treasuresCollected": 2,
+                  "blockedPaths": 1,
+                  "achievements": []
                 }
               }
             ]
@@ -1118,7 +1144,20 @@ class ServerEventCodecTest {
                         "p-101",
                         "Alice",
                         135,
-                        new GameStats(48, 16, 6, 8, List.of("LAEUFER", "SCHIEBER"))
+                        new GameStats(48, 16, 6, 8, List.of("RUNNER", "PUSHER")),
+                        true,
+                        false,
+                        new ScoreBreakdown(120, 15)
+                    ),
+                    new RankingEntry(
+                        2,
+                        "p-102",
+                        "Bob",
+                        40,
+                        new GameStats(21, 7, 2, 1, List.of()),
+                        false,
+                        true,
+                        new ScoreBreakdown(40, 0)
                     )
                 )
             )
@@ -1633,6 +1672,49 @@ class ServerEventCodecTest {
         return new GameStateUpdateMessage(
             new GameStateUpdateMessage.Data(board, players, turnInfo)
         );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // Missing fields.
+        "\"hasLeft\":false,\"scoreBreakdown\":{\"treasurePoints\":1,\"achievementPoints\":0}",
+        "\"isConnected\":true,\"scoreBreakdown\":{\"treasurePoints\":1,\"achievementPoints\":0}",
+        "\"isConnected\":true,\"hasLeft\":false",
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":{\"achievementPoints\":0}",
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":{\"treasurePoints\":1}",
+
+        // Null instead of a value.
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":null"
+    })
+    void rejectsIncompleteRankingEntry(String fields) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(gameOverWithRankingFields(fields))
+        );
+    }
+
+    @Test
+    void ignoresFurtherKindsOfPoints() throws Exception {
+        String json = gameOverWithRankingFields(
+            "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":"
+                + "{\"treasurePoints\":1,\"achievementPoints\":2,\"winnerBonusPoints\":3}"
+        );
+
+        GameOverMessage message = assertInstanceOf(GameOverMessage.class, codec.decode(json));
+
+        assertEquals(
+            new ScoreBreakdown(1, 2),
+            message.data().ranking().get(0).scoreBreakdown()
+        );
+    }
+
+    private static String gameOverWithRankingFields(String fields) {
+        return """
+        {"type":"GAME_OVER","data":{"reason":"TIME_UP","winnerPlayerId":"p-101","ranking":[
+        {"rank":1,"playerId":"p-101","username":"Alice","totalScore":6,
+        "stats":{"stepsTaken":0,"tilesPushed":0,"treasuresCollected":0,"blockedPaths":0,"achievements":[]},
+        %s}]}}
+        """.formatted(fields);
     }
 
     @Test

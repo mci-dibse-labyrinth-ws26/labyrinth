@@ -34,6 +34,7 @@ import edu.mci.labyrinth.protocol.model.PlayerColor;
 import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -74,8 +75,10 @@ class GameServerClientTest {
     private static GameOverMessage gameOver() {
         GameStats stats = new GameStats(4, 3, 2, 0, List.of());
         return new GameOverMessage(new GameOverMessage.Data(GameOverReason.HOME_REACHED_ALL_TREASURES, "p1",
-                List.of(new RankingEntry(1, "p1", "Julia", 35, stats),
-                        new RankingEntry(2, "p2", "Anna", 10, stats))));
+                List.of(new RankingEntry(1, "p1", "Julia", 35, stats, true, false,
+                                new ScoreBreakdown(35, 0)),
+                        new RankingEntry(2, "p2", "Anna", 10, stats, true, false,
+                                new ScoreBreakdown(10, 0)))));
     }
 
     /** Logs in as Julia, starts a game and delivers the first state. */

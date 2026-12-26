@@ -15,6 +15,7 @@ import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
 import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -28,10 +29,11 @@ class GameViewModelResultTest {
     private static GameOverMessage result(GameOverReason reason, String winner) {
         return new GameOverMessage(new GameOverMessage.Data(reason, winner, List.of(
                 new RankingEntry(1, ANNA_ID, "Anna", 48, new GameStats(17, 6, 3, 2,
-                        List.of("LAEUFER", "BLOCKER"))),
+                        List.of("LAEUFER", "BLOCKER")), true, false, new ScoreBreakdown(40, 8)),
                 new RankingEntry(2, JULIA_ID, "Julia", 20, new GameStats(9, 6, 2, 0,
-                        List.of())),
-                new RankingEntry(3, "p9", "Chris", 0, new GameStats(0, 1, 0, 0, List.of())))));
+                        List.of()), true, false, new ScoreBreakdown(20, 0)),
+                new RankingEntry(3, "p9", "Chris", 0, new GameStats(0, 1, 0, 0, List.of()),
+                        false, true, new ScoreBreakdown(0, 0)))));
     }
 
     @Test

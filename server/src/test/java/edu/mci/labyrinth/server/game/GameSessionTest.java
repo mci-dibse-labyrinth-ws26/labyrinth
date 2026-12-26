@@ -199,6 +199,10 @@ class GameSessionTest {
         var over = assertInstanceOf(GameOverMessage.class, events.getLast().message());
         assertEquals("blue", over.data().winnerPlayerId());
         assertEquals(GameOverReason.TOO_FEW_PLAYERS, over.data().reason());
+        assertTrue(over.data().ranking().get(0).isConnected());
+        assertFalse(over.data().ranking().get(0).hasLeft());
+        assertFalse(over.data().ranking().get(1).isConnected());
+        assertTrue(over.data().ranking().get(1).hasLeft());
         rejected("red", PUSH, ErrorCode.PLAYER_NOT_CONNECTED);
     }
 

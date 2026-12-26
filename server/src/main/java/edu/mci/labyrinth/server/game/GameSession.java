@@ -34,6 +34,7 @@ import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.LobbyMember;
@@ -389,8 +390,10 @@ public final class GameSession implements AutoCloseable {
         List<RankingEntry> ranking = new ArrayList<>();
         for (int i = 0; i < ranked.size(); i++) {
             PlayerState p = ranked.get(i);
+            // Scores are not calculated yet, so the total and all its parts are 0.
             ranking.add(new RankingEntry(i + 1, p.member.playerId(), p.member.username(), 0,
-                new GameStats(p.steps, p.pushes, p.collected, 0, List.of())));
+                new GameStats(p.steps, p.pushes, p.collected, 0, List.of()),
+                p.active && p.connected, !p.active, new ScoreBreakdown(0, 0)));
         }
         broadcast(new GameOverMessage(new GameOverMessage.Data(reason, ranked.getFirst().member.playerId(), ranking)));
     }
