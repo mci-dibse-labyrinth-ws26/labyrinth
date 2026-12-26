@@ -210,6 +210,7 @@ class MessageCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void readsInvalidBoardSizeSoThatTheServerCanRejectIt() throws Exception {
         // The standard requires INVALID_CONFIG for this, so decoding must not fail.
         String json = """
@@ -637,6 +638,7 @@ class MessageCodecTest {
     }
 
     @Test
+    @Tag("V-01")
     void rejectsSettingsInStartGameData() {
         // Up to standard 2.0.0 the settings were part of START_GAME.
         String json = """
@@ -695,6 +697,7 @@ class MessageCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void namesTheBonusOfEveryExecution() {
         assertEquals(BonusType.BEAM, new UseBonusMessage.BeamData(
             new UseBonusMessage.BeamParams(new Coordinates(5, 2))).bonusType());

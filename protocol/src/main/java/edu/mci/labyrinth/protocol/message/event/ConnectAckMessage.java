@@ -7,7 +7,7 @@ import edu.mci.labyrinth.protocol.model.PlayerColor;
 
 /**
  * A server event confirming a successful connection to the sending client.
- * Corresponds to the message {@code CONNECT_ACK} in protocol standard 2.0.0.
+ * Corresponds to the message {@code CONNECT_ACK} in protocol standard 4.0.0.
  * @param data connection details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -28,7 +28,7 @@ public record ConnectAckMessage(
 
     /**
      * The confirmed connection details.
-     * Corresponds to the schema {@code ConnectAckData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code ConnectAckData} in protocol standard 4.0.0.
      * @param playerId opaque identifier assigned to the player
      * @param username confirmed player name
      * @param playerColor color assigned to the player

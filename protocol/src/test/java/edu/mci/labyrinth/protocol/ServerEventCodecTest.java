@@ -67,11 +67,11 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /*
- * Tests for the server events of protocol standard 2.0.0.
+ * Tests for the server events of protocol standard 4.0.0.
  *
  * Unless marked otherwise, every JSON text block is copied unchanged from
  * Synpex/lab-protocol, api/asyncapi.yaml at commit
- * 0eb704252362525a71d241249e56f25b38d92484 (info.version 2.0.0),
+ * 7c0291c (info.version 4.0.0),
  * components.messages.<TYPE>.examples, named in the comment above it.
  */
 class ServerEventCodecTest {
@@ -87,7 +87,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("A-46")
     void convertsServerInfoMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: SERVER_INFO, example "server_info".
+        // AsyncAPI 4.0.0: SERVER_INFO, example "server_info".
         String json = """
         {
           "type": "SERVER_INFO",
@@ -113,7 +113,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsConnectAckMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: CONNECT_ACK, example "connect_ack".
+        // AsyncAPI 4.0.0: CONNECT_ACK, example "connect_ack".
         String json = """
         {
           "type": "CONNECT_ACK",
@@ -227,7 +227,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsLobbyStateMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: LOBBY_STATE, example "lobby_state".
+        // AsyncAPI 4.0.0: LOBBY_STATE, example "lobby_state".
         String json = """
         {
           "type": "LOBBY_STATE",
@@ -271,7 +271,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameStartedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_STARTED, example "game_started".
+        // AsyncAPI 4.0.0: GAME_STARTED, example "game_started".
         String json = """
         {
           "type": "GAME_STARTED",
@@ -498,7 +498,7 @@ class ServerEventCodecTest {
     void convertsBonusPhaseGameStateUpdateMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example with WAITING_FOR_BONUS_USE.
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example "game_state_update".
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -647,7 +647,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsBonusSpawnedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_SPAWNED, example "bonus_spawned".
+        // AsyncAPI 4.0.0: BONUS_SPAWNED, example "bonus_spawned".
         String json = """
         {
           "type": "BONUS_SPAWNED",
@@ -676,7 +676,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsBonusCollectedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_COLLECTED, example "bonus_collected".
+        // AsyncAPI 4.0.0: BONUS_COLLECTED, example "bonus_collected".
         String json = """
         {
           "type": "BONUS_COLLECTED",
@@ -850,7 +850,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPlayerUpdatedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: PLAYER_UPDATED, example "player_updated".
+        // AsyncAPI 4.0.0: PLAYER_UPDATED, example "player_updated".
         String json = """
         {
           "type": "PLAYER_UPDATED",
@@ -875,7 +875,7 @@ class ServerEventCodecTest {
     void convertsConnectionLostPlayerUpdatedMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: PLAYER_UPDATED, example "connection-lost".
+        // AsyncAPI 4.0.0: PLAYER_UPDATED, example "connection-lost".
         String json = """
         {
           "type": "PLAYER_UPDATED",
@@ -934,6 +934,7 @@ class ServerEventCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void convertsEmptyAchievementCatalogInBothDirections() throws Exception {
         String json = """
         {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[]}}
@@ -987,14 +988,14 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsAchievementUnlockedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ACHIEVEMENT_UNLOCKED, example "achievement_unlocked".
+        // AsyncAPI 4.0.0: ACHIEVEMENT_UNLOCKED, example "achievement_unlocked".
         String json = """
         {
           "type": "ACHIEVEMENT_UNLOCKED",
           "data": {
             "playerId": "p-101",
-            "achievement": "LAEUFER",
-            "description": "Meiste überquerte Felder in der Partie",
+            "achievement": "RUNNER",
+            "description": "Most steps taken during the game",
             "points": 15
           }
         }
@@ -1003,8 +1004,8 @@ class ServerEventCodecTest {
         AchievementUnlockedMessage expected = new AchievementUnlockedMessage(
             new AchievementUnlockedMessage.Data(
                 "p-101",
-                "LAEUFER",
-                "Meiste überquerte Felder in der Partie",
+                "RUNNER",
+                "Most steps taken during the game",
                 15
             )
         );
@@ -1015,7 +1016,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsTimeoutWarningMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: TIMEOUT_WARNING, example "timeout_warning".
+        // AsyncAPI 4.0.0: TIMEOUT_WARNING, example "timeout_warning".
         String json = """
         {
           "type": "TIMEOUT_WARNING",
@@ -1036,7 +1037,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPlayerDisconnectedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: PLAYER_DISCONNECTED, example "player_disconnected".
+        // AsyncAPI 4.0.0: PLAYER_DISCONNECTED, example "player_disconnected".
         String json = """
         {
           "type": "PLAYER_DISCONNECTED",
@@ -1055,6 +1056,7 @@ class ServerEventCodecTest {
     }
 
     @ParameterizedTest
+    @Tag("M-09")
     @EnumSource(PlayerDisconnectedReason.class)
     void convertsEveryPlayerDisconnectedReason(PlayerDisconnectedReason reason) throws Exception {
         String json = """
@@ -1069,6 +1071,7 @@ class ServerEventCodecTest {
     }
 
     @ParameterizedTest
+    @Tag("M-09")
     @EnumSource(GameOverReason.class)
     void convertsEveryGameOverReason(GameOverReason reason) throws Exception {
         String json = """
@@ -1083,6 +1086,7 @@ class ServerEventCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void definesExactlyTheReasonsOfTheStandard() {
         assertEquals(
             List.of("HOME_REACHED_ALL_TREASURES", "TIME_UP", "TOO_FEW_PLAYERS"),
@@ -1185,7 +1189,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsRematchStatusMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: REMATCH_STATUS, example "rematch_status".
+        // AsyncAPI 4.0.0: REMATCH_STATUS, example "rematch_status".
         String json = """
         {
           "type": "REMATCH_STATUS",
@@ -1207,7 +1211,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsErrorMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ERROR, example "error".
+        // AsyncAPI 4.0.0: ERROR, example "error".
         String json = """
         {
           "type": "ERROR",
@@ -1234,7 +1238,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("F-314")
     void convertsErrorMessageWithoutMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ERROR, example "diagram-without-message".
+        // AsyncAPI 4.0.0: ERROR, example "diagram-without-message".
         String json = """
         {
           "type": "ERROR",
@@ -1347,7 +1351,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("F-314")
     void convertsBoardWithLastPushInBothDirections() throws Exception {
-        // Not an AsyncAPI example: no example of 2.0.0 contains lastPush.
+        // Not an AsyncAPI example: no example of 4.0.0 contains lastPush.
         // Built from the schemas Board and Push.
         String json = """
         {
@@ -1711,6 +1715,7 @@ class ServerEventCodecTest {
     }
 
     @ParameterizedTest
+    @Tag("M-09")
     @ValueSource(strings = {
         // Missing fields.
         "\"hasLeft\":false,\"scoreBreakdown\":{\"treasurePoints\":1,\"achievementPoints\":0}",
@@ -1730,6 +1735,7 @@ class ServerEventCodecTest {
     }
 
     @Test
+    @Tag("F-314")
     void ignoresFurtherKindsOfPoints() throws Exception {
         String json = gameOverWithRankingFields(
             "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":"
@@ -1754,6 +1760,7 @@ class ServerEventCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void writesExplicitNullForPositionOfPlayerWhoHasLeft() throws Exception {
         String json = codec.encode(
             exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, true)
@@ -1766,6 +1773,7 @@ class ServerEventCodecTest {
     }
 
     @ParameterizedTest
+    @Tag("M-09")
     @ValueSource(strings = {
         // Missing or null fields.
         "\"isConnected\":true,\"hasLeft\":false",
@@ -1795,6 +1803,7 @@ class ServerEventCodecTest {
     }
 
     @Test
+    @Tag("M-09")
     void writesExplicitNullWithoutActiveBonus() throws Exception {
         String json = codec.encode(
             exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
@@ -1807,6 +1816,7 @@ class ServerEventCodecTest {
     }
 
     @ParameterizedTest
+    @Tag("M-09")
     @ValueSource(strings = {
         // Missing activeBonus or remainingPushes.
         "\"remainingPushes\":1",

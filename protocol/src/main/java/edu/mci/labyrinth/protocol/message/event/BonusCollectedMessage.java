@@ -7,7 +7,7 @@ import edu.mci.labyrinth.protocol.model.BonusType;
 
 /**
  * A server event announcing that a player collected a bonus into the inventory.
- * Corresponds to the message {@code BONUS_COLLECTED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code BONUS_COLLECTED} in protocol standard 4.0.0.
  * @param data collection details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -28,7 +28,7 @@ public record BonusCollectedMessage(
 
     /**
      * The collection details.
-     * Corresponds to the schema {@code BonusCollectedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code BonusCollectedData} in protocol standard 4.0.0.
      * @param playerId identifier of the collecting player
      * @param bonusId opaque identifier of the bonus, for example {@code b-77}
      * @param bonusType type of the bonus

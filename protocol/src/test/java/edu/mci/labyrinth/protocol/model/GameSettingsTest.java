@@ -75,6 +75,7 @@ class GameSettingsTest {
     }
 
     @Test
+    @Tag("M-09")
     void rejectsANullBoardSize() {
         assertThrows(
             IllegalArgumentException.class,

@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * The complete board state with all tiles and the spare tile.
- * Corresponds to the schema {@code Board} in protocol standard 2.0.0.
+ * Corresponds to the schema {@code Board} in protocol standard 4.0.0.
  * @param rows number of rows
  * @param cols number of columns
  * @param tiles complete tile matrix, accessed as {@code tiles.get(row).get(column)}

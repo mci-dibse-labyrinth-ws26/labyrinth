@@ -6,7 +6,7 @@ import edu.mci.labyrinth.protocol.message.Message;
 
 /**
  * A server event announcing a timeout countdown for an inactive player.
- * Corresponds to the message {@code TIMEOUT_WARNING} in protocol standard 2.0.0.
+ * Corresponds to the message {@code TIMEOUT_WARNING} in protocol standard 4.0.0.
  * @param data countdown details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -27,7 +27,7 @@ public record TimeoutWarningMessage(
 
     /**
      * The countdown details.
-     * Corresponds to the schema {@code TimeoutWarningData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code TimeoutWarningData} in protocol standard 4.0.0.
      * @param playerId identifier of the inactive player
      * @param countdownSeconds seconds left before the timeout
      */

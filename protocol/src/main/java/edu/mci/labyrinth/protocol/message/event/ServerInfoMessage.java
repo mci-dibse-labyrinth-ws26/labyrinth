@@ -6,7 +6,7 @@ import edu.mci.labyrinth.protocol.message.Message;
 
 /**
  * A server event sent right after the WebSocket handshake to signal readiness.
- * Corresponds to the message {@code SERVER_INFO} in protocol standard 2.0.0.
+ * Corresponds to the message {@code SERVER_INFO} in protocol standard 4.0.0.
  * @param data server information
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -27,7 +27,7 @@ public record ServerInfoMessage(
 
     /**
      * The server information.
-     * Corresponds to the schema {@code ServerInfoData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code ServerInfoData} in protocol standard 4.0.0.
      * @param serverVersion version of the server software; informational only
      * @param serverTime current server time as an ISO-8601 UTC timestamp ending in {@code Z},
      * kept as the exact text sent by the server

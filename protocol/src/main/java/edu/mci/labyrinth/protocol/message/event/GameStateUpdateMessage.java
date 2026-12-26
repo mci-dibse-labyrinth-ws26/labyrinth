@@ -12,7 +12,7 @@ import java.util.Objects;
 
 /**
  * A server event with the complete game state after every action; it never contains deltas.
- * Corresponds to the message {@code GAME_STATE_UPDATE} in protocol standard 2.0.0.
+ * Corresponds to the message {@code GAME_STATE_UPDATE} in protocol standard 4.0.0.
  * @param data complete game state
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,7 +33,7 @@ public record GameStateUpdateMessage(
 
     /**
      * The complete game state.
-     * Corresponds to the schema {@code GameStateUpdateData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code GameStateUpdateData} in protocol standard 4.0.0.
      * @param board complete board including the spare tile
      * @param players all players of the game
      * @param currentTurnInfo active player, turn phase and turn deadline

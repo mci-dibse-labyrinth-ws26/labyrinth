@@ -31,7 +31,7 @@ public record GameOverMessage(
 
     /**
      * The result of the game.
-     * Corresponds to the schema {@code GameOverData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code GameOverData} in protocol standard 4.0.0.
      * @param reason reason for the end of the game
      * @param winnerPlayerId identifier of the winner; required and not null in the standard,
      * which does not define how a game without a winner is reported

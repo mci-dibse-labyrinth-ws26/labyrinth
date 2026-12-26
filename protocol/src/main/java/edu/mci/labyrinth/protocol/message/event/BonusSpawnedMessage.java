@@ -8,7 +8,7 @@ import edu.mci.labyrinth.protocol.model.Coordinates;
 
 /**
  * A server event announcing that a bonus appeared on a tile.
- * Corresponds to the message {@code BONUS_SPAWNED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code BONUS_SPAWNED} in protocol standard 4.0.0.
  * @param data spawn details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -29,7 +29,7 @@ public record BonusSpawnedMessage(
 
     /**
      * The spawn details.
-     * Corresponds to the schema {@code BonusSpawnedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code BonusSpawnedData} in protocol standard 4.0.0.
      * @param bonusId opaque identifier of the bonus, for example {@code b-77}
      * @param bonusType type of the bonus
      * @param position board position of the tile carrying the bonus

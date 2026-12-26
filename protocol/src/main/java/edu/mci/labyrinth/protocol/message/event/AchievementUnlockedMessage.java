@@ -6,7 +6,7 @@ import edu.mci.labyrinth.protocol.message.Message;
 
 /**
  * A server event announcing that a player unlocked an achievement.
- * Corresponds to the message {@code ACHIEVEMENT_UNLOCKED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code ACHIEVEMENT_UNLOCKED} in protocol standard 4.0.0.
  * @param data achievement details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -27,9 +27,9 @@ public record AchievementUnlockedMessage(
 
     /**
      * The achievement details.
-     * Corresponds to the schema {@code AchievementUnlockedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code AchievementUnlockedData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who unlocked the achievement
-     * @param achievement achievement name, for example {@code LAEUFER};
+     * @param achievement achievement name, for example {@code RUNNER};
      * server-specific free text without a fixed set of values
      * @param description human-readable description of the achievement
      * @param points points awarded for the achievement
