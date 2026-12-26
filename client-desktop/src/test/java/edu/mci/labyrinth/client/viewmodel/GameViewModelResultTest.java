@@ -12,6 +12,7 @@ import edu.mci.labyrinth.core.Direction;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -24,7 +25,7 @@ class GameViewModelResultTest {
 
     private final GameFixture game = new GameFixture();
 
-    private static GameOverMessage result(String reason, String winner) {
+    private static GameOverMessage result(GameOverReason reason, String winner) {
         return new GameOverMessage(new GameOverMessage.Data(reason, winner, List.of(
                 new RankingEntry(1, ANNA_ID, "Anna", 48, new GameStats(17, 6, 3, 2,
                         List.of("LAEUFER", "BLOCKER"))),
@@ -39,7 +40,7 @@ class GameViewModelResultTest {
         GameViewModel viewModel = game.viewModel();
         game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
 
-        game.server.deliver(result("HOME_REACHED_ALL_TREASURES", ANNA_ID));
+        game.server.deliver(result(GameOverReason.HOME_REACHED_ALL_TREASURES, ANNA_ID));
 
         assertTrue(viewModel.gameOverProperty().get());
         assertEquals(List.of(
@@ -60,7 +61,7 @@ class GameViewModelResultTest {
         game.start();
         GameViewModel viewModel = game.viewModel();
 
-        game.server.deliver(result("TIME_UP", JULIA_ID));
+        game.server.deliver(result(GameOverReason.TIME_UP, JULIA_ID));
 
         assertEquals("Die Spielzeit ist abgelaufen. Du hast gewonnen!",
                 viewModel.resultTextProperty().get());
@@ -73,7 +74,7 @@ class GameViewModelResultTest {
         game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
         viewModel.selectInsertion(new Push(1, Direction.RIGHT));
 
-        game.server.deliver(result("ADMIN_ABORT", ANNA_ID));
+        game.server.deliver(result(GameOverReason.TIME_UP, ANNA_ID));
 
         assertEquals(Phase.OVER, viewModel.phaseProperty().get());
         assertNull(viewModel.selectedPushProperty().get());
@@ -90,7 +91,7 @@ class GameViewModelResultTest {
     void showsAResultThatArrivedBeforeTheView() {
         game.start();
         game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
-        game.server.deliver(result("TOO_FEW_PLAYERS", JULIA_ID));
+        game.server.deliver(result(GameOverReason.TOO_FEW_PLAYERS, JULIA_ID));
 
         GameViewModel viewModel = game.viewModel();
 

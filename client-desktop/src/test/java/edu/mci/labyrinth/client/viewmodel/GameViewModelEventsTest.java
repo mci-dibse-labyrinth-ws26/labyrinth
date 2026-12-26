@@ -22,6 +22,7 @@ import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.time.Duration;
 import java.util.List;
@@ -166,7 +167,7 @@ class GameViewModelEventsTest {
         assertEquals("Anna lässt jetzt die KI spielen.", last());
 
         game.server.deliver(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data(ANNA_ID, "TIMEOUT")));
+                new PlayerDisconnectedMessage.Data(ANNA_ID, PlayerDisconnectedReason.TIMEOUT)));
         assertEquals("Anna wurde wegen Zeitüberschreitung entfernt.", last());
     }
 

@@ -27,9 +27,11 @@ import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -71,7 +73,7 @@ class GameServerClientTest {
 
     private static GameOverMessage gameOver() {
         GameStats stats = new GameStats(4, 3, 2, 0, List.of());
-        return new GameOverMessage(new GameOverMessage.Data("HOME_REACHED_ALL_TREASURES", "p1",
+        return new GameOverMessage(new GameOverMessage.Data(GameOverReason.HOME_REACHED_ALL_TREASURES, "p1",
                 List.of(new RankingEntry(1, "p1", "Julia", 35, stats),
                         new RankingEntry(2, "p2", "Anna", 10, stats))));
     }
@@ -169,7 +171,7 @@ class GameServerClientTest {
         server.sendLobby(true, JULIA, ANNA);
 
         server.deliver(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p2", "LEFT")));
+                new PlayerDisconnectedMessage.Data("p2", PlayerDisconnectedReason.LEFT)));
 
         assertEquals(List.of(JULIA), client.lobbyPlayers());
     }
@@ -423,7 +425,7 @@ class GameServerClientTest {
         server.logIn(client, SERVER, JULIA);
         old.onClose(1000, "old");
         old.onMessage(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p1", "LEFT")));
+                new PlayerDisconnectedMessage.Data("p1", PlayerDisconnectedReason.LEFT)));
 
         assertEquals(State.IN_LOBBY, client.stateProperty().get());
         assertEquals(List.of(JULIA), client.lobbyPlayers());

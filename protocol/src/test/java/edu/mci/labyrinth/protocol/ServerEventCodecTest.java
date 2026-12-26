@@ -34,12 +34,14 @@ import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
 import edu.mci.labyrinth.protocol.model.GameSettingLimit;
 import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
 import edu.mci.labyrinth.protocol.model.Tile;
@@ -48,6 +50,7 @@ import edu.mci.labyrinth.protocol.model.TurnState;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
@@ -344,7 +347,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameStateUpdateMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_STATE_UPDATE, example "game_state_update".
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, turn info of the example "push_twice_active".
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -473,7 +476,9 @@ class ServerEventCodecTest {
               "activePlayerId": "p-101",
               "turnState": "WAITING_FOR_PUSH",
               "turnEndTime": "2026-09-15T18:02:30Z",
-              "reachablePositions": []
+              "reachablePositions": [],
+              "activeBonus": "PUSH_TWICE",
+              "remainingPushes": 2
             }
           }
         }
@@ -482,7 +487,7 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_PUSH)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, BonusType.PUSH_TWICE, 2)
         );
     }
 
@@ -491,7 +496,7 @@ class ServerEventCodecTest {
     void convertsBonusPhaseGameStateUpdateMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: GAME_STATE_UPDATE, example "bonus_phase".
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, turn info of the example with WAITING_FOR_BONUS_USE.
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -620,7 +625,9 @@ class ServerEventCodecTest {
               "activePlayerId": "p-101",
               "turnState": "WAITING_FOR_BONUS_USE",
               "turnEndTime": "2026-09-15T18:02:30Z",
-              "reachablePositions": []
+              "reachablePositions": [],
+              "activeBonus": null,
+              "remainingPushes": 1
             }
           }
         }
@@ -629,7 +636,7 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_BONUS_USE)
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
         );
     }
 
@@ -1021,10 +1028,52 @@ class ServerEventCodecTest {
         """;
 
         PlayerDisconnectedMessage expected = new PlayerDisconnectedMessage(
-            new PlayerDisconnectedMessage.Data("p-102", "TIMEOUT")
+            new PlayerDisconnectedMessage.Data("p-102", PlayerDisconnectedReason.TIMEOUT)
         );
 
         assertRoundTrip(json, PlayerDisconnectedMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PlayerDisconnectedReason.class)
+    void convertsEveryPlayerDisconnectedReason(PlayerDisconnectedReason reason) throws Exception {
+        String json = """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"%s"}}
+        """.formatted(reason.name());
+
+        PlayerDisconnectedMessage expected = new PlayerDisconnectedMessage(
+            new PlayerDisconnectedMessage.Data("p-102", reason)
+        );
+
+        assertRoundTrip(json, PlayerDisconnectedMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameOverReason.class)
+    void convertsEveryGameOverReason(GameOverReason reason) throws Exception {
+        String json = """
+        {"type":"GAME_OVER","data":{"reason":"%s","winnerPlayerId":"p-101","ranking":[]}}
+        """.formatted(reason.name());
+
+        GameOverMessage expected = new GameOverMessage(
+            new GameOverMessage.Data(reason, "p-101", List.of())
+        );
+
+        assertRoundTrip(json, GameOverMessage.class, expected);
+    }
+
+    @Test
+    void definesExactlyTheReasonsOfTheStandard() {
+        assertEquals(
+            List.of("HOME_REACHED_ALL_TREASURES", "TIME_UP", "TOO_FEW_PLAYERS"),
+            Arrays.stream(GameOverReason.values()).map(GameOverReason::name).toList()
+        );
+        assertEquals(
+            List.of("TIMEOUT", "LEFT", "PROTOCOL_VIOLATION"),
+            Arrays.stream(PlayerDisconnectedReason.values())
+                .map(PlayerDisconnectedReason::name)
+                .toList()
+        );
     }
 
     @Test
@@ -1058,7 +1107,7 @@ class ServerEventCodecTest {
 
         GameOverMessage expected = new GameOverMessage(
             new GameOverMessage.Data(
-                "HOME_REACHED_ALL_TREASURES",
+                GameOverReason.HOME_REACHED_ALL_TREASURES,
                 "p-101",
                 List.of(
                     new RankingEntry(
@@ -1229,7 +1278,7 @@ class ServerEventCodecTest {
         assertEquals(Set.of("errorCode", "correlationType"), fieldNamesOf(error));
 
         JsonNode board = mapper.readTree(codec.encode(
-            exampleGameState(TurnState.WAITING_FOR_PUSH)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1)
         )).get("data").get("board");
 
         assertFalse(board.has("lastPush"));
@@ -1303,7 +1352,7 @@ class ServerEventCodecTest {
                     true
                 )
             ),
-            exampleGameState(TurnState.WAITING_FOR_PUSH),
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1),
             new PlayerUpdatedMessage(
                 new PlayerUpdatedMessage.Data("p-101", true, true)
             ),
@@ -1446,6 +1495,29 @@ class ServerEventCodecTest {
         {"type":"GAME_OVER","data":{"reason":"HOME_REACHED_ALL_TREASURES","winnerPlayerId":null,"ranking":[]}}
         """,
 
+        // Missing, null or unknown reasons; the values are case-sensitive.
+        """
+        {"type":"GAME_OVER","data":{"winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"GAME_OVER","data":{"reason":null,"winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"GAME_OVER","data":{"reason":"ADMIN_ABORT","winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102"}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":null}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"KICKED"}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"left"}}
+        """,
+
         // Missing, unknown or mismatching bonus type and missing details.
         """
         {"type":"BONUS_USED","data":{"playerId":"p-101","details":{"turnState":"WAITING_FOR_PUSH"}}}
@@ -1491,8 +1563,12 @@ class ServerEventCodecTest {
         );
     }
 
-    // Game state of the GAME_STATE_UPDATE examples, which differ only in turnState.
-    private static GameStateUpdateMessage exampleGameState(TurnState turnState) {
+    // Game state of the GAME_STATE_UPDATE examples, which differ only in the turn info.
+    private static GameStateUpdateMessage exampleGameState(
+        TurnState turnState,
+        BonusType activeBonus,
+        int remainingPushes
+    ) {
         Tile treasureTile = new Tile(
             List.of(Direction.UP, Direction.RIGHT),
             0,
@@ -1542,11 +1618,49 @@ class ServerEventCodecTest {
             "p-101",
             turnState,
             "2026-09-15T18:02:30Z",
-            List.of()
+            List.of(),
+            activeBonus,
+            remainingPushes
         );
 
         return new GameStateUpdateMessage(
             new GameStateUpdateMessage.Data(board, players, turnInfo)
+        );
+    }
+
+    @Test
+    void writesExplicitNullWithoutActiveBonus() throws Exception {
+        String json = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
+        );
+
+        JsonNode turnInfo = mapper.readTree(json).get("data").get("currentTurnInfo");
+
+        assertTrue(turnInfo.has("activeBonus"));
+        assertTrue(turnInfo.get("activeBonus").isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // Missing activeBonus or remainingPushes.
+        "\"remainingPushes\":1",
+        "\"activeBonus\":null",
+
+        // Unknown bonus and invalid numbers.
+        "\"activeBonus\":\"FLY\",\"remainingPushes\":1",
+        "\"activeBonus\":null,\"remainingPushes\":null",
+        "\"activeBonus\":null,\"remainingPushes\":1.5"
+    })
+    void rejectsInvalidBonusFieldsInTurnInfo(String fields) throws Exception {
+        String valid = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
+        );
+        String validFields = "\"activeBonus\":null,\"remainingPushes\":1";
+        assertTrue(valid.contains(validFields));
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(valid.replace(validFields, fields))
         );
     }
 

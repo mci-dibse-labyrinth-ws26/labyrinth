@@ -28,8 +28,10 @@ import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
 import edu.mci.labyrinth.protocol.model.GameStats;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
 import edu.mci.labyrinth.protocol.model.TurnState;
@@ -178,7 +180,7 @@ public final class GameSession implements AutoCloseable {
             PlayerState player = byId.get(playerId);
             if (started && !finished && player != null && player.active) {
                 player.connected = false;
-                warn(player, "PROTOCOL_VIOLATION");
+                warn(player, PlayerDisconnectedReason.PROTOCOL_VIOLATION);
             }
             return null;
         });
@@ -197,7 +199,7 @@ public final class GameSession implements AutoCloseable {
                 broadcast(new PlayerUpdatedMessage(new PlayerUpdatedMessage.Data(playerId, null, false)));
                 player.disconnectTimer = scheduler.schedule(() -> run(() -> {
                     if (!finished && player.active && !player.connected) {
-                        warn(player, "TIMEOUT");
+                        warn(player, PlayerDisconnectedReason.TIMEOUT);
                     }
                     return null;
                 }), TURN_LIMIT);
@@ -214,7 +216,7 @@ public final class GameSession implements AutoCloseable {
         run(() -> {
             PlayerState player = byId.get(playerId);
             if (started && !finished && player != null && player.active) {
-                remove(player, "LEFT");
+                remove(player, PlayerDisconnectedReason.LEFT);
             }
             return null;
         });
@@ -299,9 +301,9 @@ public final class GameSession implements AutoCloseable {
             nextTreasure(player);
         }
         if (player.target() == null && position.equals(player.home)) {
-            finish("HOME_REACHED_ALL_TREASURES", player);
+            finish(GameOverReason.HOME_REACHED_ALL_TREASURES, player);
         } else if (durationSeconds != 0 && !clock.instant().isBefore(gameDeadline)) {
-            finish("TIME_UP", null);
+            finish(GameOverReason.TIME_UP, null);
         } else {
             advanceTurn();
         }
@@ -323,7 +325,7 @@ public final class GameSession implements AutoCloseable {
         long generation = ++turnGeneration;
         turnTimer = scheduler.schedule(() -> run(() -> {
             if (!finished && generation == turnGeneration) {
-                warn(currentPlayer(), "TIMEOUT");
+                warn(currentPlayer(), PlayerDisconnectedReason.TIMEOUT);
             }
             return null;
         }), TURN_LIMIT);
@@ -337,7 +339,7 @@ public final class GameSession implements AutoCloseable {
         broadcast(snapshotInternal());
     }
 
-    private void warn(PlayerState player, String reason) {
+    private void warn(PlayerState player, PlayerDisconnectedReason reason) {
         if (player.warning) {
             return;
         }
@@ -352,7 +354,7 @@ public final class GameSession implements AutoCloseable {
         }), WARNING_LIMIT);
     }
 
-    private void remove(PlayerState player, String reason) {
+    private void remove(PlayerState player, PlayerDisconnectedReason reason) {
         player.active = false;
         LOG.info("Player {} removed from game ({})", player.member.playerId(), reason);
         if (player.disconnectTimer != null) {
@@ -364,10 +366,10 @@ public final class GameSession implements AutoCloseable {
         }
         broadcast(new PlayerDisconnectedMessage(new PlayerDisconnectedMessage.Data(player.member.playerId(), reason)));
         if (positions.size() < 2) {
-            finish("TOO_FEW_PLAYERS", null);
+            finish(GameOverReason.TOO_FEW_PLAYERS, null);
         } else if (player == currentPlayer()) {
             if (durationSeconds != 0 && !clock.instant().isBefore(gameDeadline)) {
-                finish("TIME_UP", null);
+                finish(GameOverReason.TIME_UP, null);
             } else {
                 advanceTurn();
             }
@@ -376,7 +378,7 @@ public final class GameSession implements AutoCloseable {
         }
     }
 
-    private void finish(String reason, PlayerState winner) {
+    private void finish(GameOverReason reason, PlayerState winner) {
         finished = true;
         cancelTimers();
         List<PlayerState> ranked = new ArrayList<>(players.values());
@@ -405,8 +407,12 @@ public final class GameSession implements AutoCloseable {
                 .filter(p -> p.equals(current) || !positions.containsValue(p))
                 .map(GameStateMapper::coordinates).toList()
             : List.<edu.mci.labyrinth.protocol.model.Coordinates>of();
+        // Bonuses cannot be activated yet, so there is no active bonus and only one push per turn.
+        int remainingPushes = phase == TurnState.WAITING_FOR_PUSH ? 1 : 0;
+        CurrentTurnInfo turnInfo = new CurrentTurnInfo(currentPlayer().member.playerId(), phase,
+            turnDeadline.toString(), reachable, null, remainingPushes);
         return new GameStateUpdateMessage(new GameStateUpdateMessage.Data(GameStateMapper.board(board, lastPush),
-            publicPlayers, new CurrentTurnInfo(currentPlayer().member.playerId(), phase, turnDeadline.toString(), reachable)));
+            publicPlayers, turnInfo));
     }
 
     private PlayerState currentPlayer() {

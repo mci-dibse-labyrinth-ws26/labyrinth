@@ -64,6 +64,7 @@ public final class GameMessages {
             String activePlayerId, TurnState phase, String turnEndTime,
             List<Coordinates> reachable) {
         return new GameStateUpdateMessage(new GameStateUpdateMessage.Data(board, players,
-                new CurrentTurnInfo(activePlayerId, phase, turnEndTime, reachable)));
+                new CurrentTurnInfo(activePlayerId, phase, turnEndTime, reachable, null,
+                        phase == TurnState.WAITING_FOR_PUSH ? 1 : 0)));
     }
 }

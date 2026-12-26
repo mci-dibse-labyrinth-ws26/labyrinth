@@ -14,8 +14,10 @@ import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.server.ManualScheduler;
 import edu.mci.labyrinth.server.TestClock;
 import edu.mci.labyrinth.server.lobby.GameStartSettings;
@@ -557,8 +559,8 @@ class ConnectionHandlerTest {
         scheduler.advance(Duration.ofSeconds(1));
         var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
             ben.received().get(ben.received().size() - 2));
-        assertEquals("PROTOCOL_VIOLATION", removal.data().reason());
-        assertEquals("TOO_FEW_PLAYERS", assertInstanceOf(GameOverMessage.class, ben.last()).data().reason());
+        assertEquals(PlayerDisconnectedReason.PROTOCOL_VIOLATION, removal.data().reason());
+        assertEquals(GameOverReason.TOO_FEW_PLAYERS, assertInstanceOf(GameOverMessage.class, ben.last()).data().reason());
     }
 
     @Test
@@ -571,7 +573,7 @@ class ConnectionHandlerTest {
         assertEquals(ClientConnection.NORMAL_CLOSURE, anna.closeStatus());
         var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
             ben.received().get(ben.received().size() - 2));
-        assertEquals("LEFT", removal.data().reason());
+        assertEquals(PlayerDisconnectedReason.LEFT, removal.data().reason());
         assertInstanceOf(GameOverMessage.class, ben.last());
     }
 

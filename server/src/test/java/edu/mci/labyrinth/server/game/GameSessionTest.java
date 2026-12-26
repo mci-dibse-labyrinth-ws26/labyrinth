@@ -21,6 +21,8 @@ import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import edu.mci.labyrinth.server.ManualScheduler;
@@ -119,8 +121,11 @@ class GameSessionTest {
     @Tag("F-216")
     void followsThreePhasesWithoutExtendingDeadline() throws GameCommandRejectedException {
         var deadline = session.snapshot().data().currentTurnInfo().turnEndTime();
+        assertNull(session.snapshot().data().currentTurnInfo().activeBonus());
+        assertEquals(1, session.snapshot().data().currentTurnInfo().remainingPushes());
         clock.advance(Duration.ofSeconds(2));
         session.handle("red", PUSH);
+        assertEquals(0, session.snapshot().data().currentTurnInfo().remainingPushes());
         assertEquals(TurnState.WAITING_FOR_BONUS_USE, phase());
         assertTrue(session.snapshot().data().currentTurnInfo().reachablePositions().isEmpty());
         session.handle("red", PASS);
@@ -174,7 +179,7 @@ class GameSessionTest {
         session.handle("red", PASS);
         session.handle("red", move(0, 0));
         var over = assertInstanceOf(GameOverMessage.class, events.getLast().message());
-        assertEquals("HOME_REACHED_ALL_TREASURES", over.data().reason());
+        assertEquals(GameOverReason.HOME_REACHED_ALL_TREASURES, over.data().reason());
         assertEquals("red", over.data().winnerPlayerId());
         var stats = over.data().ranking().getFirst().stats();
         assertEquals(2, stats.stepsTaken());
@@ -193,7 +198,7 @@ class GameSessionTest {
         assertInstanceOf(PlayerDisconnectedMessage.class, events.get(events.size() - 2).message());
         var over = assertInstanceOf(GameOverMessage.class, events.getLast().message());
         assertEquals("blue", over.data().winnerPlayerId());
-        assertEquals("TOO_FEW_PLAYERS", over.data().reason());
+        assertEquals(GameOverReason.TOO_FEW_PLAYERS, over.data().reason());
         rejected("red", PUSH, ErrorCode.PLAYER_NOT_CONNECTED);
     }
 
@@ -204,7 +209,7 @@ class GameSessionTest {
         assertInstanceOf(TimeoutWarningMessage.class, events.getLast().message());
         advance(3);
         var removal = assertInstanceOf(PlayerDisconnectedMessage.class, events.get(events.size() - 2).message());
-        assertEquals("PROTOCOL_VIOLATION", removal.data().reason());
+        assertEquals(PlayerDisconnectedReason.PROTOCOL_VIOLATION, removal.data().reason());
         assertEquals("red", assertInstanceOf(GameOverMessage.class, events.getLast().message()).data().winnerPlayerId());
     }
 
