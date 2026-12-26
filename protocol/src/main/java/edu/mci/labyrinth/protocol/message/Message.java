@@ -10,6 +10,7 @@ import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.message.command.RematchRequestMessage;
 import edu.mci.labyrinth.protocol.message.command.SetAiModeMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
 import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
@@ -20,6 +21,7 @@ import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.LobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
@@ -42,6 +44,7 @@ import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
     // Client commands.
     @JsonSubTypes.Type(value = ConnectMessage.class, name = "CONNECT"),
     @JsonSubTypes.Type(value = DisconnectMessage.class, name = "DISCONNECT"),
+    @JsonSubTypes.Type(value = UpdateLobbySettingsMessage.class, name = "UPDATE_LOBBY_SETTINGS"),
     @JsonSubTypes.Type(value = StartGameMessage.class, name = "START_GAME"),
     @JsonSubTypes.Type(value = PushTileMessage.class, name = "PUSH_TILE"),
     @JsonSubTypes.Type(value = MoveFigureMessage.class, name = "MOVE_FIGURE"),
@@ -50,9 +53,10 @@ import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
     @JsonSubTypes.Type(value = SetAiModeMessage.class, name = "SET_AI_MODE"),
     @JsonSubTypes.Type(value = RematchRequestMessage.class, name = "REMATCH_REQUEST"),
 
-    // Server events, in the order of protocol standard 2.0.0.
+    // Server events, in the order of the protocol standard.
     @JsonSubTypes.Type(value = ServerInfoMessage.class, name = "SERVER_INFO"),
     @JsonSubTypes.Type(value = ConnectAckMessage.class, name = "CONNECT_ACK"),
+    @JsonSubTypes.Type(value = LobbySettingsMessage.class, name = "LOBBY_SETTINGS"),
     @JsonSubTypes.Type(value = LobbyStateMessage.class, name = "LOBBY_STATE"),
     @JsonSubTypes.Type(value = GameStartedMessage.class, name = "GAME_STARTED"),
     @JsonSubTypes.Type(value = NextTreasureMessage.class, name = "NEXT_TREASURE"),

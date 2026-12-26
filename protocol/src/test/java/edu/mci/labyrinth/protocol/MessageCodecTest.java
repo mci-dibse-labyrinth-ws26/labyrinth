@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.command.ConnectMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
+import edu.mci.labyrinth.protocol.model.BoardSize;
+import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.Push;
@@ -134,6 +137,90 @@ class MessageCodecTest {
             );
 
         assertEquals("FLY", exception.getType());
+    }
+
+    @Test
+    @Tag("M-09")
+    void convertsUpdateLobbySettingsMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: UPDATE_LOBBY_SETTINGS, example "update_lobby_settings".
+        String json = """
+        {
+          "type": "UPDATE_LOBBY_SETTINGS",
+          "data": {
+            "settings": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 3,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 1800,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            }
+          }
+        }
+        """;
+
+        UpdateLobbySettingsMessage expected = new UpdateLobbySettingsMessage(
+            new UpdateLobbySettingsMessage.Data(
+                new GameSettings(new BoardSize(7, 7), 3, 6, 1800, 30, 3)
+            )
+        );
+
+        // Verify JSON to Java.
+        assertEquals(expected, codec.decode(json));
+
+        // Verify Java to JSON, independently of formatting and field order.
+        assertEquals(
+            mapper.readTree(json),
+            mapper.readTree(codec.encode(expected))
+        );
+    }
+
+    @ParameterizedTest
+    @Tag("V-01")
+    @ValueSource(strings = {
+        // Missing or null settings.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{}}
+        """,
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":null}}
+        """,
+
+        // Incomplete settings: only the changed value.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"maxPlayers":3}}}
+        """,
+
+        // Null instead of a number.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"boardSize":{"rows":7,"cols":7},"maxPlayers":null,
+        "treasureCardCount":6,"gameDurationInSeconds":1800,"turnTimeoutInSeconds":30,"bonusSpawnInterval":3}}}
+        """
+    })
+    void rejectsIncompleteLobbySettings(String json) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    void readsInvalidBoardSizeSoThatTheServerCanRejectIt() throws Exception {
+        // The standard requires INVALID_CONFIG for this, so decoding must not fail.
+        String json = """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"boardSize":{"rows":8,"cols":17},"maxPlayers":4,
+        "treasureCardCount":6,"gameDurationInSeconds":1800,"turnTimeoutInSeconds":30,"bonusSpawnInterval":3}}}
+        """;
+
+        UpdateLobbySettingsMessage message = assertInstanceOf(
+            UpdateLobbySettingsMessage.class,
+            codec.decode(json)
+        );
+
+        assertEquals(new BoardSize(8, 17), message.data().settings().boardSize());
     }
 
     @Test

@@ -17,6 +17,7 @@ import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.LobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
@@ -26,12 +27,15 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.Board;
+import edu.mci.labyrinth.protocol.model.BoardSize;
 import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
+import edu.mci.labyrinth.protocol.model.GameSettingLimit;
+import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
@@ -127,6 +131,90 @@ class ServerEventCodecTest {
         );
 
         assertRoundTrip(json, ConnectAckMessage.class, expected);
+    }
+
+    @Test
+    @Tag("M-09")
+    void convertsLobbySettingsMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: LOBBY_SETTINGS, example "lobby_settings".
+        String json = """
+        {
+          "type": "LOBBY_SETTINGS",
+          "data": {
+            "settings": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 4,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 1800,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            },
+            "defaults": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 4,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 0,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            },
+            "limits": {
+              "boardSize": {"minimum": 3, "maximum": 15},
+              "maxPlayers": {"minimum": 2, "maximum": 4},
+              "treasureCardCount": {"minimum": 0, "maximum": 24},
+              "gameDurationInSeconds": {"minimum": 0},
+              "turnTimeoutInSeconds": {"minimum": 0},
+              "bonusSpawnInterval": {"minimum": 0}
+            }
+          }
+        }
+        """;
+
+        LobbySettingsMessage expected = new LobbySettingsMessage(
+            new LobbySettingsMessage.Data(
+                new GameSettings(new BoardSize(7, 7), 4, 6, 1800, 30, 3),
+                new GameSettings(new BoardSize(7, 7), 4, 6, 0, 30, 3),
+                Map.of(
+                    "boardSize", new GameSettingLimit(3, 15),
+                    "maxPlayers", new GameSettingLimit(2, 4),
+                    "treasureCardCount", new GameSettingLimit(0, 24),
+                    "gameDurationInSeconds", new GameSettingLimit(0, null),
+                    "turnTimeoutInSeconds", new GameSettingLimit(0, null),
+                    "bonusSpawnInterval", new GameSettingLimit(0, null)
+                )
+            )
+        );
+
+        assertRoundTrip(json, LobbySettingsMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        "\"defaults\":%s,\"limits\":{}",
+        "\"settings\":%s,\"limits\":{}",
+        "\"settings\":%1$s,\"defaults\":%1$s",
+        "\"settings\":null,\"defaults\":%s,\"limits\":{}",
+        "\"settings\":%s,\"defaults\":null,\"limits\":{}",
+        "\"settings\":%1$s,\"defaults\":%1$s,\"limits\":null",
+        "\"settings\":%1$s,\"defaults\":%1$s,\"limits\":{\"maxPlayers\":null}"
+    })
+    void rejectsIncompleteLobbySettings(String fields) {
+        String settings = "{\"boardSize\":{\"rows\":7,\"cols\":7},\"maxPlayers\":4,"
+            + "\"treasureCardCount\":6,\"gameDurationInSeconds\":1800,"
+            + "\"turnTimeoutInSeconds\":30,\"bonusSpawnInterval\":3}";
+        String json = "{\"type\":\"LOBBY_SETTINGS\",\"data\":{"
+            + fields.formatted(settings) + "}}";
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
     }
 
     @Test
@@ -968,10 +1056,11 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void registersEveryServerEventOfTheStandard() {
-        // The send operations of AsyncAPI 2.0.0, in the order of the standard.
+        // The send operations of the AsyncAPI, in the order of the standard.
         Map<String, Class<? extends Message>> expected = Map.ofEntries(
             Map.entry("SERVER_INFO", ServerInfoMessage.class),
             Map.entry("CONNECT_ACK", ConnectAckMessage.class),
+            Map.entry("LOBBY_SETTINGS", LobbySettingsMessage.class),
             Map.entry("LOBBY_STATE", LobbyStateMessage.class),
             Map.entry("GAME_STARTED", GameStartedMessage.class),
             Map.entry("NEXT_TREASURE", NextTreasureMessage.class),
