@@ -7,12 +7,14 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import edu.mci.labyrinth.protocol.message.Message;
 import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.Push;
-import edu.mci.labyrinth.protocol.model.TurnState;
+import java.util.List;
+import java.util.Objects;
 
 /**
- * A server event announcing that a player successfully used a bonus.
+ * A server event announcing that the effect of an activated bonus is complete; for
+ * {@code PUSH_TWICE} it is sent after the second push.
  * A complete {@code GAME_STATE_UPDATE} with the binding state follows.
- * Corresponds to the message {@code BONUS_USED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code BONUS_USED} in protocol standard 4.0.0.
  * @param data bonus-specific payload
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -34,7 +36,7 @@ public record BonusUsedMessage(
     /**
      * A bonus payload identified by its required bonusType field.
      * The type of the details depends on the bonus type, as in {@code BonusUsedData}
-     * of protocol standard 2.0.0.
+     * of protocol standard 4.0.0.
      */
     @JsonTypeInfo(
         use = JsonTypeInfo.Id.NAME,
@@ -59,7 +61,7 @@ public record BonusUsedMessage(
 
     /**
      * The payload after teleporting a figure.
-     * Corresponds to the schema {@code BonusUsedBeamData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code BonusUsedBeamData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who used the bonus
      * @param details teleport result
      */
@@ -89,7 +91,7 @@ public record BonusUsedMessage(
 
     /**
      * The teleport result.
-     * Corresponds to {@code details} in the schema {@code BonusUsedBeamData} in protocol standard 2.0.0.
+     * Corresponds to {@code details} in the schema {@code BonusUsedBeamData} in protocol standard 4.0.0.
      * @param targetCoordinates board position the figure was moved to
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -113,7 +115,7 @@ public record BonusUsedMessage(
 
     /**
      * The payload after swapping player positions.
-     * Corresponds to the schema {@code BonusUsedSwapData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code BonusUsedSwapData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who used the bonus
      * @param details swap result
      */
@@ -143,7 +145,7 @@ public record BonusUsedMessage(
 
     /**
      * The swap result.
-     * Corresponds to {@code details} in the schema {@code BonusUsedSwapData} in protocol standard 2.0.0.
+     * Corresponds to {@code details} in the schema {@code BonusUsedSwapData} in protocol standard 4.0.0.
      * @param swappedWithPlayerId identifier of the player whose position was exchanged
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -167,7 +169,7 @@ public record BonusUsedMessage(
 
     /**
      * The payload after pushing a normally fixed row or column.
-     * Corresponds to the schema {@code BonusUsedPushFixedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code BonusUsedPushFixedData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who used the bonus
      * @param details executed push
      */
@@ -196,10 +198,10 @@ public record BonusUsedMessage(
     }
 
     /**
-     * The payload after enabling an additional push.
-     * Corresponds to the schema {@code BonusUsedPushTwiceData} in protocol standard 2.0.0.
+     * The payload after both pushes of {@code PUSH_TWICE}.
+     * Corresponds to the schema {@code BonusUsedPushTwiceData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who used the bonus
-     * @param details unlocked turn phase
+     * @param details executed pushes
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PushTwiceData(
@@ -211,7 +213,7 @@ public record BonusUsedMessage(
     ) implements Data {
 
         /**
-         * Validates the additional-push payload.
+         * Validates the payload of both pushes.
          * @throws IllegalArgumentException if playerId or details is null
          */
         public PushTwiceData {
@@ -226,24 +228,35 @@ public record BonusUsedMessage(
     }
 
     /**
-     * The turn phase unlocked by an additional push.
-     * Corresponds to {@code details} in the schema {@code BonusUsedPushTwiceData} in protocol standard 2.0.0.
-     * @param turnState unlocked turn phase; {@code WAITING_FOR_PUSH} in the standard
+     * The two executed pushes.
+     * Corresponds to {@code details} in the schema {@code BonusUsedPushTwiceData} in protocol standard 4.0.0.
+     * @param pushes exactly two pushes, in the order they were executed
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PushTwiceDetails(
-        @JsonProperty(value = "turnState", required = true)
-        TurnState turnState
+        @JsonProperty(value = "pushes", required = true)
+        List<Push> pushes
     ) {
 
         /**
-         * Validates the unlocked turn phase.
-         * @throws IllegalArgumentException if turnState is null
+         * Validates and defensively copies the pushes.
+         * @throws IllegalArgumentException if pushes is null, contains null
+         * or does not contain exactly two pushes
          */
         public PushTwiceDetails {
-            if (turnState == null) {
-                throw new IllegalArgumentException("turnState must not be null");
+            if (pushes == null || pushes.stream().anyMatch(Objects::isNull)) {
+                throw new IllegalArgumentException(
+                    "pushes must not be null or contain null"
+                );
             }
+
+            if (pushes.size() != 2) {
+                throw new IllegalArgumentException(
+                    "pushes must contain exactly two pushes"
+                );
+            }
+
+            pushes = List.copyOf(pushes);
         }
     }
 }

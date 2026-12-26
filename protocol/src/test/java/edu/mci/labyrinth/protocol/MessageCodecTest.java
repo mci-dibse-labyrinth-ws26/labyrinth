@@ -7,6 +7,7 @@ import edu.mci.labyrinth.protocol.message.command.ConnectMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
 import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
 import edu.mci.labyrinth.protocol.model.BoardSize;
+import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
@@ -21,6 +22,7 @@ import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
 import edu.mci.labyrinth.protocol.codec.InvalidMessageException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import edu.mci.labyrinth.protocol.model.Tile;
 import java.util.List;
@@ -529,22 +531,23 @@ class MessageCodecTest {
         );
     }
 
-    @Test
-    void convertsPushTwiceBonusMessageInBothDirections() throws Exception {
+    @ParameterizedTest
+    @Tag("M-09")
+    @EnumSource(BonusType.class)
+    void convertsBonusActivationInBothDirections(BonusType bonusType) throws Exception {
+        // AsyncAPI 4.0.0: USE_BONUS, like the examples "activate_push_twice" and "activate_beam".
         String json = """
         {
           "type": "USE_BONUS",
           "data": {
-            "bonusType": "PUSH_TWICE",
+            "bonusType": "%s",
             "params": {}
           }
         }
-        """;
+        """.formatted(bonusType.name());
 
         UseBonusMessage expected = new UseBonusMessage(
-            new UseBonusMessage.PushTwiceData(
-                new UseBonusMessage.PushTwiceParams()
-            )
+            new UseBonusMessage.ActivateData(bonusType)
         );
 
         // Verify JSON to Java.
@@ -688,6 +691,20 @@ class MessageCodecTest {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    void namesTheBonusOfEveryExecution() {
+        assertEquals(BonusType.BEAM, new UseBonusMessage.BeamData(
+            new UseBonusMessage.BeamParams(new Coordinates(5, 2))).bonusType());
+        assertEquals(BonusType.SWAP, new UseBonusMessage.SwapData(
+            new UseBonusMessage.SwapParams("p-102")).bonusType());
+        assertEquals(BonusType.PUSH_FIXED, new UseBonusMessage.PushFixedData(
+            new Push(0, 2, 2, Direction.DOWN)).bonusType());
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new UseBonusMessage.ActivateData(null)
         );
     }
 
@@ -847,12 +864,28 @@ class MessageCodecTest {
         {"type":"USE_BONUS","data":{"bonusType":"PUSH_TWICE"}}
         """,
 
-        // Missing bonus targets.
+        // Null, numeric or lower-case bonus type.
         """
-        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":{}}}
+        {"type":"USE_BONUS","data":{"bonusType":null,"params":{}}}
         """,
         """
-        {"type":"USE_BONUS","data":{"bonusType":"SWAP","params":{}}}
+        {"type":"USE_BONUS","data":{"bonusType":0,"params":{}}}
+        """,
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"beam","params":{}}}
+        """,
+
+        // Parameters that are not an object.
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":[]}}
+        """,
+
+        // Parameters of another bonus must not count as an activation.
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":{"targetPlayerId":"p-102"}}}
+        """,
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"SWAP","params":{"targetCoordinates":{"row":5,"column":2}}}}
         """,
 
         // Missing individual push parameters.

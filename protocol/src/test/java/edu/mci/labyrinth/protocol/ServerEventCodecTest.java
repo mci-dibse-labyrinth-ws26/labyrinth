@@ -698,7 +698,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsBeamBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "beam".
+        // AsyncAPI 4.0.0: BONUS_USED, example "beam".
         String json = """
         {
           "type": "BONUS_USED",
@@ -728,7 +728,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsSwapBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "swap".
+        // AsyncAPI 4.0.0: BONUS_USED, example "swap".
         String json = """
         {
           "type": "BONUS_USED",
@@ -755,7 +755,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPushFixedBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "push_fixed".
+        // AsyncAPI 4.0.0: BONUS_USED, example "push_fixed".
         String json = """
         {
           "type": "BONUS_USED",
@@ -785,7 +785,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPushTwiceBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "push_twice".
+        // AsyncAPI 4.0.0: BONUS_USED, example "push_twice".
         String json = """
         {
           "type": "BONUS_USED",
@@ -793,7 +793,20 @@ class ServerEventCodecTest {
             "playerId": "p-101",
             "bonusType": "PUSH_TWICE",
             "details": {
-              "turnState": "WAITING_FOR_PUSH"
+              "pushes": [
+                {
+                  "rowIndex": 1,
+                  "columnIndex": 0,
+                  "rotation": 1,
+                  "direction": "RIGHT"
+                },
+                {
+                  "rowIndex": 0,
+                  "columnIndex": 3,
+                  "rotation": 0,
+                  "direction": "DOWN"
+                }
+              ]
             }
           }
         }
@@ -802,7 +815,10 @@ class ServerEventCodecTest {
         BonusUsedMessage expected = new BonusUsedMessage(
             new BonusUsedMessage.PushTwiceData(
                 "p-101",
-                new BonusUsedMessage.PushTwiceDetails(TurnState.WAITING_FOR_PUSH)
+                new BonusUsedMessage.PushTwiceDetails(List.of(
+                    new Push(1, 0, 1, Direction.RIGHT),
+                    new Push(0, 3, 0, Direction.DOWN)
+                ))
             )
         );
 
@@ -1441,7 +1457,10 @@ class ServerEventCodecTest {
                 "p-101", new Push(0, 2, 2, Direction.DOWN)
             )),
             new BonusUsedMessage(new BonusUsedMessage.PushTwiceData(
-                "p-101", new BonusUsedMessage.PushTwiceDetails(TurnState.WAITING_FOR_PUSH)
+                "p-101", new BonusUsedMessage.PushTwiceDetails(List.of(
+                    new Push(1, 0, 1, Direction.RIGHT),
+                    new Push(0, 3, 0, Direction.DOWN)
+                ))
             ))
         );
 
@@ -1575,6 +1594,23 @@ class ServerEventCodecTest {
         """,
         """
         {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":null}}
+        """,
+
+        // PUSH_TWICE needs exactly two pushes; the turn phase of 2.0.0 is not enough.
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"turnState":"WAITING_FOR_PUSH"}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":null}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"}]}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},null]}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"}]}}}
         """,
 
         // Unknown error code.
