@@ -163,20 +163,12 @@ class LobbyViewModelTest {
     }
 
     @Test
-    void sendsTheChosenConfigurationWithStartGame() {
+    void sendsStartGameAndWaitsForTheServer() {
         LobbyViewModel viewModel = lobbyWith(true, JULIA, ANNA);
-        viewModel.rowsProperty().set(15);
-        viewModel.colsProperty().set(11);
-        viewModel.maxPlayersProperty().set(3);
-        viewModel.treasuresPerPlayerProperty().set(4);
-        viewModel.gameDurationMinutesProperty().set(10);
-        viewModel.bonusSpawnIntervalProperty().set(0);
 
         viewModel.startGame();
 
-        StartGameMessage start = assertInstanceOf(StartGameMessage.class, server.lastSent());
-        assertEquals(new StartGameMessage.Data(new StartGameMessage.BoardSize(15, 11), 3, 4, 600,
-                null, 0), start.data());
+        assertInstanceOf(StartGameMessage.class, server.lastSent());
         assertEquals(Screen.LOBBY, navigator.currentScreen());
         assertFalse(viewModel.canStartProperty().get());
         assertEquals("", viewModel.errorMessageProperty().get());

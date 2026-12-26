@@ -249,28 +249,19 @@ class AutoStartTest {
     @Tag("A-06")
     @Tag("A-35")
     @Tag("A-36")
-    void newAdminStartsCustomGameWithMissingColor() {
+    void newAdminStartsGameWithServerSettingsAndMissingColor() {
+        GameStartSettings settings = new GameStartSettings(5, 5, 4, 4, 600, 0);
+        handler = new ConnectionHandler(
+            lobby, new MessageCodec(), clock, scheduler,
+            "1.2.3", true, Duration.ofSeconds(60), settings);
+
         FakeConnection anna = login("a", "Anna");
         FakeConnection ben = login("b", "Ben");
         login("c", "Carla");
 
         handler.onClose(anna);
 
-        handler.onMessage(ben, """
-            {
-                "type": "START_GAME",
-                "data": {
-                    "boardSize": {
-                        "rows": 5,
-                        "cols": 5
-                    },
-                    "maxPlayers": 2,
-                    "treasureCardCount": 4,
-                    "gameDurationInSeconds": 600,
-                    "bonusSpawnInterval": 0
-                }
-            }
-            """);
+        handler.onMessage(ben, "{\"type\":\"START_GAME\",\"data\":{}}");
 
         assertTrue(lobby.isGameRunning());
 

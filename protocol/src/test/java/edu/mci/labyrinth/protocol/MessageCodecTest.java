@@ -141,29 +141,12 @@ class MessageCodecTest {
         String json = """
         {
           "type": "START_GAME",
-          "data": {
-            "boardSize": {
-              "rows": 7,
-              "cols": 7
-            },
-            "maxPlayers": 4,
-            "treasureCardCount": 6,
-            "gameDurationInSeconds": 1800,
-            "turnTimeoutInSeconds": 30,
-            "bonusSpawnInterval": 3
-          }
+          "data": {}
         }
         """;
 
         StartGameMessage expected = new StartGameMessage(
-            new StartGameMessage.Data(
-                new StartGameMessage.BoardSize(7, 7),
-                4,
-                6,
-                1800,
-                30,
-                3
-            )
+            new StartGameMessage.Data()
         );
 
         // Verify JSON to Java.
@@ -564,6 +547,27 @@ class MessageCodecTest {
     }
 
     @Test
+    void rejectsSettingsInStartGameData() {
+        // Up to standard 2.0.0 the settings were part of START_GAME.
+        String json = """
+        {
+          "type": "START_GAME",
+          "data": {
+            "boardSize": {
+              "rows": 7,
+              "cols": 7
+            }
+          }
+        }
+        """;
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
     void rejectsAdditionalFieldsInDisconnectData() {
         String json = """
         {
@@ -695,33 +699,9 @@ class MessageCodecTest {
         """,
         """
         {"type":"REMATCH_REQUEST","data":{"ready":null}}
-        """,
-
-        // Missing or null board size.
-        """
-        {"type":"START_GAME","data":{}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":null}}
-        """,
-
-        // Missing board dimensions.
-        """
-        {"type":"START_GAME","data":{"boardSize":{"cols":7}}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":7}}}
-        """,
-
-        // Null board dimensions.
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":null,"cols":7}}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":7,"cols":null}}}
         """
     })
-    void rejectsMissingOrNullConfigurationFields(String json) {
+    void rejectsMissingOrNullReadiness(String json) {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)

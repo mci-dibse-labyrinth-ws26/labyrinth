@@ -52,8 +52,6 @@ class GameServerClientTest {
     private static final ServerEntry SERVER = ServerEntry.direct("localhost", 9000);
     private static final LobbyPlayer JULIA = player("p1", "Julia", PlayerColor.RED, true);
     private static final LobbyPlayer ANNA = player("p2", "Anna", PlayerColor.BLUE, false);
-    private static final StartGameMessage.Data SETTINGS = new StartGameMessage.Data(
-            new StartGameMessage.BoardSize(7, 7), 4, 6, 1800, null, 3);
 
     private static final Push PUSH = new Push(1, 0, 2, Direction.RIGHT);
 
@@ -181,19 +179,18 @@ class GameServerClientTest {
     void sendsStartGameFromTheLobby() {
         server.logIn(client, SERVER, JULIA);
 
-        assertTrue(client.startGame(SETTINGS));
+        assertTrue(client.startGame());
 
-        StartGameMessage start = assertInstanceOf(StartGameMessage.class, server.lastSent());
-        assertEquals(SETTINGS, start.data());
+        assertInstanceOf(StartGameMessage.class, server.lastSent());
     }
 
     @Test
     void sendsNoStartGameOutsideTheLobby() {
-        assertFalse(client.startGame(SETTINGS));
+        assertFalse(client.startGame());
 
         client.connect(SERVER, "Julia");
         server.sendServerInfo();
-        assertFalse(client.startGame(SETTINGS));
+        assertFalse(client.startGame());
 
         assertFalse(server.sent().stream().anyMatch(StartGameMessage.class::isInstance));
     }
@@ -357,7 +354,7 @@ class GameServerClientTest {
     @Tag("V-15")
     void keepsTheLobbyWhenTheStartIsRejected() {
         server.logIn(client, SERVER, JULIA);
-        client.startGame(SETTINGS);
+        client.startGame();
 
         server.sendError(ErrorCode.INVALID_CONFIG, "START_GAME");
 
@@ -365,7 +362,7 @@ class GameServerClientTest {
         assertEquals(ErrorTexts.forCode(ErrorCode.INVALID_CONFIG),
                 client.errorMessageProperty().get());
 
-        client.startGame(SETTINGS);
+        client.startGame();
         assertEquals("", client.errorMessageProperty().get());
     }
 

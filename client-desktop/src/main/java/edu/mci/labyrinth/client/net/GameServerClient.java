@@ -293,19 +293,18 @@ public final class GameServerClient {
     }
 
     /**
-     * Asks the server to start the game with the given configuration ({@code START_GAME},
-     * F-304). Only possible in the lobby; the answer is {@code GAME_STARTED} or an error.
+     * Asks the server to start the game ({@code START_GAME}, F-304). The message carries no
+     * settings; the server uses its own. Only possible in the lobby; the answer is
+     * {@code GAME_STARTED} or an error.
      *
-     * @param settings configuration chosen by the admin
      * @return {@code true} if the request was sent, {@code false} outside the lobby
      */
-    public boolean startGame(StartGameMessage.Data settings) {
-        Objects.requireNonNull(settings, "Settings");
+    public boolean startGame() {
         if (state.get() != State.IN_LOBBY || current == null || current.connection == null) {
             return false;
         }
         errorMessage.set("");
-        current.connection.send(new StartGameMessage(settings));
+        current.connection.send(new StartGameMessage(new StartGameMessage.Data()));
         return true;
     }
 
