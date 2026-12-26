@@ -210,20 +210,19 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsNextTreasureMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: NEXT_TREASURE, example "next_treasure".
+        // AsyncAPI 4.0.0: NEXT_TREASURE, example "next_treasure".
         String json = """
         {
           "type": "NEXT_TREASURE",
           "data": {
             "treasureId": 4,
-            "name": "Goldene Krone",
             "remainingTreasureCount": 5
           }
         }
         """;
 
         NextTreasureMessage expected = new NextTreasureMessage(
-            new NextTreasureMessage.Data(4, "Goldene Krone", 5)
+            new NextTreasureMessage.Data(4, 5)
         );
 
         assertRoundTrip(json, NextTreasureMessage.class, expected);
@@ -235,20 +234,19 @@ class ServerEventCodecTest {
     void convertsReturnHomeNextTreasureMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: NEXT_TREASURE, example "return_home".
+        // AsyncAPI 4.0.0: NEXT_TREASURE, example "return_home".
         String json = """
         {
           "type": "NEXT_TREASURE",
           "data": {
             "treasureId": null,
-            "name": null,
             "remainingTreasureCount": 0
           }
         }
         """;
 
         NextTreasureMessage expected = new NextTreasureMessage(
-            new NextTreasureMessage.Data(null, null, 0)
+            new NextTreasureMessage.Data(null, 0)
         );
 
         assertRoundTrip(json, NextTreasureMessage.class, expected);
@@ -301,8 +299,7 @@ class ServerEventCodecTest {
                     "entrances": ["UP", "RIGHT"],
                     "rotation": 0,
                     "treasure": {
-                      "id": 4,
-                      "name": "Goldene Krone"
+                      "id": 4
                     },
                     "bonus": null,
                     "isFixed": false
@@ -449,8 +446,7 @@ class ServerEventCodecTest {
                     "entrances": ["UP", "RIGHT"],
                     "rotation": 0,
                     "treasure": {
-                      "id": 4,
-                      "name": "Goldene Krone"
+                      "id": 4
                     },
                     "bonus": null,
                     "isFixed": false
@@ -716,21 +712,20 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsTreasureFoundMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: TREASURE_FOUND, example "treasure_found".
+        // AsyncAPI 4.0.0: TREASURE_FOUND, example "treasure_found".
         String json = """
         {
           "type": "TREASURE_FOUND",
           "data": {
             "playerId": "p-101",
             "treasureId": 4,
-            "treasureName": "Goldene Krone",
             "pointsAwarded": 20
           }
         }
         """;
 
         TreasureFoundMessage expected = new TreasureFoundMessage(
-            new TreasureFoundMessage.Data("p-101", 4, "Goldene Krone", 20)
+            new TreasureFoundMessage.Data("p-101", 4, 20)
         );
 
         assertRoundTrip(json, TreasureFoundMessage.class, expected);
@@ -1007,33 +1002,25 @@ class ServerEventCodecTest {
     @Tag("F-314")
     void writesExplicitNullsAfterLastTreasure() throws Exception {
         NextTreasureMessage message = new NextTreasureMessage(
-            new NextTreasureMessage.Data(null, null, 0)
+            new NextTreasureMessage.Data(null, 0)
         );
 
         JsonNode data = mapper.readTree(codec.encode(message)).get("data");
 
         assertTrue(data.has("treasureId"));
         assertTrue(data.get("treasureId").isNull());
-        assertTrue(data.has("name"));
-        assertTrue(data.get("name").isNull());
         assertEquals(0, data.get("remainingTreasureCount").asInt());
-        assertEquals(3, data.size());
+        assertEquals(2, data.size());
     }
 
-    @ParameterizedTest
+    @Test
     @Tag("F-314")
-    @ValueSource(strings = {
-        // Missing treasureId.
-        """
-        {"type":"NEXT_TREASURE","data":{"name":null,"remainingTreasureCount":0}}
-        """,
+    void rejectsNextTreasureWithoutTreasureId() {
+        // treasureId may be null, but it must not be missing.
+        String json = """
+        {"type":"NEXT_TREASURE","data":{"remainingTreasureCount":0}}
+        """;
 
-        // Missing name.
-        """
-        {"type":"NEXT_TREASURE","data":{"treasureId":null,"remainingTreasureCount":0}}
-        """
-    })
-    void rejectsNextTreasureWithoutRequiredNullableFields(String json) {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)
@@ -1260,7 +1247,7 @@ class ServerEventCodecTest {
         {"type":"GAME_STATE_UPDATE","data":{"board":null,"players":[],"currentTurnInfo":null}}
         """,
         """
-        {"type":"TREASURE_FOUND","data":{"playerId":"p-101","treasureName":"Goldene Krone","pointsAwarded":20}}
+        {"type":"TREASURE_FOUND","data":{"playerId":"p-101","pointsAwarded":20}}
         """,
         """
         {"type":"PLAYER_UPDATED","data":{"isConnected":false}}
@@ -1327,7 +1314,7 @@ class ServerEventCodecTest {
         Tile treasureTile = new Tile(
             List.of(Direction.UP, Direction.RIGHT),
             0,
-            new Treasure(4, "Goldene Krone"),
+            new Treasure(4),
             null,
             false
         );

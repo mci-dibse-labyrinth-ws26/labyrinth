@@ -30,7 +30,7 @@ public final class GameMessages {
                 .map(direction -> Direction.valueOf(direction.name())).sorted().toList(),
                 tile.rotation(),
                 tile.treasure() == null ? null
-                        : new Treasure(tile.treasure().id(), tile.treasure().name()),
+                        : new Treasure(tile.treasure().id()),
                 tile.bonus() == null ? null : BonusType.valueOf(tile.bonus().name()),
                 tile.fixed());
     }

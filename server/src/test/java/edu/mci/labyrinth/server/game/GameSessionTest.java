@@ -164,7 +164,7 @@ class GameSessionTest {
         var home = events.stream().filter(e -> e.message() instanceof NextTreasureMessage next
             && next.data().treasureId() == null).findFirst().orElseThrow();
         assertEquals("red", home.recipient());
-        assertNull(assertInstanceOf(NextTreasureMessage.class, home.message()).data().name());
+        assertEquals(0, assertInstanceOf(NextTreasureMessage.class, home.message()).data().remainingTreasureCount());
         assertNull(session.snapshot().data().board().tiles().get(0).get(1).treasure());
         assertTrue(events.stream().noneMatch(e -> e.message() instanceof GameOverMessage));
         session.handle("blue", PUSH);

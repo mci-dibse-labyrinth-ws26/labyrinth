@@ -217,7 +217,7 @@ class GameServerClientTest {
         GameStateUpdateMessage update = state(TurnState.WAITING_FOR_MOVE);
 
         server.deliver(update);
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
 
         assertEquals(update.data(), client.gameStateProperty().get());
         assertEquals(5, client.nextTreasureProperty().get().treasureId());
@@ -234,7 +234,7 @@ class GameServerClientTest {
         server.logIn(client, SERVER, JULIA);
 
         server.deliver(state(TurnState.WAITING_FOR_PUSH));
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
         server.deliver(gameOver());
 
         assertNull(client.gameStateProperty().get());
@@ -245,7 +245,7 @@ class GameServerClientTest {
     @Test
     void startsEveryGameWithoutTheStateOfTheGameBefore() {
         startGame();
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
         server.deliver(gameOver());
 
         server.startGame(7, 7);
@@ -305,7 +305,7 @@ class GameServerClientTest {
     @Test
     void forgetsTheGameWhenLeaving() {
         startGame();
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
 
         client.disconnect();
 

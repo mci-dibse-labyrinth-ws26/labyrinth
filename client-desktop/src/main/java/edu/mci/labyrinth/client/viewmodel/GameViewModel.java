@@ -484,7 +484,7 @@ public final class GameViewModel {
     }
 
     /**
-     * Returns the own target as text: the name the server gave the treasure, or the way back
+     * Returns the own target as text: the name of the treasure, or the way back
      * to the start corner after the last treasure.
      *
      * @return read-only property of the German text
@@ -799,7 +799,7 @@ public final class GameViewModel {
             String id = found.data().playerId();
             nameMoveToTreasure(id, found.data().treasureId());
             addEvent(GameEventTexts.treasureFound(nameOf(id), isOwn(id),
-                    found.data().treasureName()));
+                    treasureName(found.data().treasureId())));
         } else if (message instanceof TimeoutWarningMessage warning) {
             String id = warning.data().playerId();
             addEvent(GameEventTexts.timeoutWarning(nameOf(id), isOwn(id),
@@ -1222,11 +1222,22 @@ public final class GameViewModel {
         }
         boolean known = id >= 0 && id < Treasure.NAMES.size();
         ownTarget.set(known ? Treasure.of(id) : null);
-        String name = next.name();
-        if (name == null || name.isBlank()) {
-            name = known ? Treasure.of(id).name() : UNKNOWN_TARGET_TEXT;
+        ownTargetText.set(treasureName(id));
+    }
+
+    /**
+     * Returns the name of a treasure. The server only sends the identifier, so the name comes
+     * from the core.
+     *
+     * @param id identifier of the treasure as sent by the server
+     * @return the name, or {@link #UNKNOWN_TARGET_TEXT} for an identifier outside 0 to 23
+     */
+    private static String treasureName(int id) {
+        // Treasure.of(id) would throw an exception for an unknown identifier.
+        if (id < 0 || id >= Treasure.NAMES.size()) {
+            return UNKNOWN_TARGET_TEXT;
         }
-        ownTargetText.set(name);
+        return Treasure.of(id).name();
     }
 
     private static String phaseKey(GameStateUpdateMessage.Data state) {

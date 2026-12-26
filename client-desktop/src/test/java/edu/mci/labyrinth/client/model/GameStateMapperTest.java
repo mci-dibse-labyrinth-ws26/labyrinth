@@ -95,7 +95,7 @@ class GameStateMapperTest {
     @Tag("F-314")
     void identifiesTreasuresByIdOnly() {
         edu.mci.labyrinth.protocol.model.Tile tile = new edu.mci.labyrinth.protocol.model.Tile(
-                List.of(UP, DOWN), 0, new edu.mci.labyrinth.protocol.model.Treasure(1, "Crown"),
+                List.of(UP, DOWN), 0, new edu.mci.labyrinth.protocol.model.Treasure(1),
                 null, true);
 
         Tile mapped = GameStateMapper.tile(tile);

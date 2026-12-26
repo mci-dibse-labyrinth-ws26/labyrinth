@@ -6,7 +6,7 @@ import edu.mci.labyrinth.protocol.message.Message;
 
 /**
  * A server event announcing that a player found the current treasure.
- * Corresponds to the message {@code TREASURE_FOUND} in protocol standard 2.0.0.
+ * Corresponds to the message {@code TREASURE_FOUND} in protocol standard 4.0.0.
  * @param data find details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -27,10 +27,9 @@ public record TreasureFoundMessage(
 
     /**
      * The find details.
-     * Corresponds to the schema {@code TreasureFoundData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code TreasureFoundData} in protocol standard 4.0.0.
      * @param playerId identifier of the player who found the treasure
      * @param treasureId shared identifier of the found treasure
-     * @param treasureName name of the found treasure
      * @param pointsAwarded points awarded; no binding point system is defined
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -41,26 +40,17 @@ public record TreasureFoundMessage(
         @JsonProperty(value = "treasureId", required = true)
         int treasureId,
 
-        @JsonProperty(value = "treasureName", required = true)
-        String treasureName,
-
         @JsonProperty(value = "pointsAwarded", required = true)
         int pointsAwarded
     ) {
 
         /**
          * Validates the required properties.
-         * @throws IllegalArgumentException if playerId or treasureName is null
+         * @throws IllegalArgumentException if playerId is null
          */
         public Data {
             if (playerId == null) {
                 throw new IllegalArgumentException("playerId must not be null");
-            }
-
-            if (treasureName == null) {
-                throw new IllegalArgumentException(
-                    "treasureName must not be null"
-                );
             }
         }
     }

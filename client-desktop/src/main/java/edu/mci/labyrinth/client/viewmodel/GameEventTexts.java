@@ -91,7 +91,7 @@ public final class GameEventTexts {
      *
      * @param name name of the player who found it
      * @param own whether it is the own player
-     * @param treasureName name of the treasure as sent by the server
+     * @param treasureName name of the treasure
      * @return for example {@code Anna hat einen Schatz gefunden: Krone.}
      */
     public static String treasureFound(String name, boolean own, String treasureName) {

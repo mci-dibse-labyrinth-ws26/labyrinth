@@ -216,23 +216,23 @@ class GameViewModelTest {
 
     @Test
     @Tag("NF-06")
-    void showsTheOwnTargetWithTheNameOfTheServer() {
+    void showsTheOwnTargetWithTheNameOfTheCore() {
         game.start();
         GameViewModel viewModel = game.viewModel();
 
         assertNull(viewModel.ownTargetProperty().get());
         assertEquals(GameViewModel.UNKNOWN_TARGET_TEXT, viewModel.ownTargetTextProperty().get());
 
-        game.server.sendNextTreasure(1, "Golden Crown", 3);
+        game.server.sendNextTreasure(1, 3);
 
         assertEquals(Treasure.of(1), viewModel.ownTargetProperty().get());
-        assertEquals("Golden Crown", viewModel.ownTargetTextProperty().get());
+        assertEquals("Krone", viewModel.ownTargetTextProperty().get());
     }
 
     @Test
     void showsATargetThatArrivedBeforeTheView() {
         game.start();
-        game.server.sendNextTreasure(5, "Schwert", 3);
+        game.server.sendNextTreasure(5, 3);
 
         GameViewModel viewModel = game.viewModel();
 
@@ -244,23 +244,23 @@ class GameViewModelTest {
     void sendsThePlayerHomeAfterTheLastTreasure() {
         game.start();
         GameViewModel viewModel = game.viewModel();
-        game.server.sendNextTreasure(5, "Schwert", 1);
+        game.server.sendNextTreasure(5, 1);
 
-        game.server.sendNextTreasure(null, null, 0);
+        game.server.sendNextTreasure(null, 0);
 
         assertNull(viewModel.ownTargetProperty().get());
         assertEquals(GameViewModel.HOME_TARGET_TEXT, viewModel.ownTargetTextProperty().get());
     }
 
     @Test
-    void namesAnUnknownTreasureAsTheServerDoes() {
+    void showsAFallbackForAnUnknownTreasure() {
         game.start();
         GameViewModel viewModel = game.viewModel();
 
-        game.server.sendNextTreasure(30, "Drache", 1);
+        game.server.sendNextTreasure(30, 1);
 
         assertNull(viewModel.ownTargetProperty().get());
-        assertEquals("Drache", viewModel.ownTargetTextProperty().get());
+        assertEquals(GameViewModel.UNKNOWN_TARGET_TEXT, viewModel.ownTargetTextProperty().get());
     }
 
     @Test

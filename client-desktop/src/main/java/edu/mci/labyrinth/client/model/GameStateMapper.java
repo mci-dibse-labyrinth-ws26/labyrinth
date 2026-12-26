@@ -26,7 +26,7 @@ import java.util.Set;
  * <ul>
  *   <li>The {@code entrances} of a tile decide its shape and orientation; {@code rotation} is
  *       only kept if it matches them (A-31).</li>
- *   <li>A treasure is identified by its {@code id}; its name may differ between servers.</li>
+ *   <li>A treasure is identified by its {@code id} only; its name comes from the core.</li>
  * </ul>
  */
 public final class GameStateMapper {

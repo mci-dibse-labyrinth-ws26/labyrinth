@@ -295,7 +295,7 @@ public final class GameSession implements AutoCloseable {
             board = new Board(board.rows(), board.cols(), tiles, board.spareTile());
             player.collected++;
             broadcast(new TreasureFoundMessage(new TreasureFoundMessage.Data(player.member.playerId(),
-                target.id(), target.name(), 0)));
+                target.id(), 0)));
             nextTreasure(player);
         }
         if (player.target() == null && position.equals(player.home)) {
@@ -310,7 +310,7 @@ public final class GameSession implements AutoCloseable {
     private void nextTreasure(PlayerState player) {
         Treasure target = player.target();
         output.accept(player.member.playerId(), new NextTreasureMessage(new NextTreasureMessage.Data(
-            target == null ? null : target.id(), target == null ? null : target.name(),
+            target == null ? null : target.id(),
             player.deck.size() - player.collected)));
     }
 

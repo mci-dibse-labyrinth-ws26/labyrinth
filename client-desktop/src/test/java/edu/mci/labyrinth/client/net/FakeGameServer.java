@@ -111,9 +111,8 @@ public final class FakeGameServer implements ServerConnector, ServerConnection {
                 "1.0.0", serverTime, "Willkommen")));
     }
 
-    public void sendNextTreasure(Integer treasureId, String name, int remaining) {
-        deliver(new NextTreasureMessage(new NextTreasureMessage.Data(treasureId, name,
-                remaining)));
+    public void sendNextTreasure(Integer treasureId, int remaining) {
+        deliver(new NextTreasureMessage(new NextTreasureMessage.Data(treasureId, remaining)));
     }
 
     public void acceptLogin(String playerId, String username, PlayerColor color, boolean admin) {
