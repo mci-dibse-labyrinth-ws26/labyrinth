@@ -953,6 +953,7 @@ public final class GameViewModel {
     private static Position positionOf(GameStateUpdateMessage.Data state, String playerId) {
         return state.players().stream()
                 .filter(player -> player.playerId().equals(playerId))
+                .filter(player -> player.currentPosition() != null)
                 .map(player -> GameStateMapper.position(player.currentPosition()))
                 .findFirst()
                 .orElse(null);
@@ -1009,7 +1010,10 @@ public final class GameViewModel {
             PlayerColor color = GameStateMapper.color(player.playerColor());
             names.put(player.playerId(), player.username());
             colors.put(player.playerId(), color);
-            figures.put(color, GameStateMapper.position(player.currentPosition()));
+            // A player who has left has no figure on the board any more.
+            if (player.currentPosition() != null) {
+                figures.put(color, GameStateMapper.position(player.currentPosition()));
+            }
             homes.put(color, GameStateMapper.position(player.homePosition()));
             treasures.put(color, player.remainingTreasureCount());
             bonuses.put(color, player.availableBonuses().stream()

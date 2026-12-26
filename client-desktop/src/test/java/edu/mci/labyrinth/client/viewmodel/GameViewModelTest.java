@@ -100,7 +100,7 @@ class GameViewModelTest {
         GamePlayer anna = state.players().get(1);
         GamePlayer annaWithBonus = new GamePlayer(anna.playerId(), anna.username(),
                 anna.playerColor(), anna.currentPosition(), anna.homePosition(), 1,
-                List.of(edu.mci.labyrinth.protocol.model.BonusType.BEAM), false, true);
+                List.of(edu.mci.labyrinth.protocol.model.BonusType.BEAM), false, false, true);
 
         game.server.deliver(new GameStateUpdateMessage(new GameStateUpdateMessage.Data(
                 state.board(), List.of(state.players().get(0), annaWithBonus),
@@ -113,6 +113,30 @@ class GameViewModelTest {
         assertEquals(1, viewModel.remainingTreasures().get(PlayerColor.BLUE));
         assertEquals(List.of(), viewModel.bonusInventory().get(PlayerColor.RED));
         assertEquals(List.of(BonusType.BEAM), viewModel.bonusInventory().get(PlayerColor.BLUE));
+    }
+
+    @Test
+    void removesTheFigureOfAPlayerWhoHasLeft() {
+        game.start();
+        GameViewModel viewModel = game.viewModel();
+        game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
+        assertTrue(viewModel.figurePositions().containsKey(PlayerColor.BLUE));
+        GameStateUpdateMessage.Data state = game.state(JULIA_ID, TurnState.WAITING_FOR_PUSH,
+                List.of()).data();
+        GamePlayer anna = state.players().get(1);
+        GamePlayer annaHasLeft = new GamePlayer(anna.playerId(), anna.username(),
+                anna.playerColor(), null, anna.homePosition(), anna.remainingTreasureCount(),
+                List.of(), false, true, false);
+
+        game.server.deliver(new GameStateUpdateMessage(new GameStateUpdateMessage.Data(
+                state.board(), List.of(state.players().get(0), annaHasLeft),
+                state.currentTurnInfo())));
+
+        assertFalse(viewModel.figurePositions().containsKey(PlayerColor.BLUE));
+        assertTrue(viewModel.figurePositions().containsKey(PlayerColor.RED));
+        assertEquals(new PlayerInfo("Anna", PlayerColor.BLUE, false, false, false),
+                viewModel.players().get(1));
+        assertEquals(GameViewModel.Phase.PUSH, viewModel.phaseProperty().get());
     }
 
     @Test

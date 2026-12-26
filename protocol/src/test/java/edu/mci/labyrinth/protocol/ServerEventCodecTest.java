@@ -2,6 +2,8 @@ package edu.mci.labyrinth.protocol;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -347,7 +349,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameStateUpdateMessageInBothDirections() throws Exception {
-        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, turn info of the example "push_twice_active".
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example "push_twice_active".
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -452,23 +454,22 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               },
               {
                 "playerId": "p-102",
                 "username": "Bob",
                 "playerColor": "BLUE",
-                "currentPosition": {
-                  "row": 2,
-                  "column": 2
-                },
+                "currentPosition": null,
                 "homePosition": {
                   "row": 2,
                   "column": 2
                 },
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
-                "isConnected": true,
+                "isConnected": false,
+                "hasLeft": true,
                 "isAiControlled": false
               }
             ],
@@ -487,7 +488,7 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_PUSH, BonusType.PUSH_TWICE, 2)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, BonusType.PUSH_TWICE, 2, true)
         );
     }
 
@@ -496,7 +497,7 @@ class ServerEventCodecTest {
     void convertsBonusPhaseGameStateUpdateMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, turn info of the example with WAITING_FOR_BONUS_USE.
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example with WAITING_FOR_BONUS_USE.
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -601,6 +602,7 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               },
               {
@@ -618,6 +620,7 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               }
             ],
@@ -636,7 +639,7 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
         );
     }
 
@@ -1278,7 +1281,7 @@ class ServerEventCodecTest {
         assertEquals(Set.of("errorCode", "correlationType"), fieldNamesOf(error));
 
         JsonNode board = mapper.readTree(codec.encode(
-            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, false)
         )).get("data").get("board");
 
         assertFalse(board.has("lastPush"));
@@ -1352,7 +1355,7 @@ class ServerEventCodecTest {
                     true
                 )
             ),
-            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1),
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, false),
             new PlayerUpdatedMessage(
                 new PlayerUpdatedMessage.Data("p-101", true, true)
             ),
@@ -1563,11 +1566,13 @@ class ServerEventCodecTest {
         );
     }
 
-    // Game state of the GAME_STATE_UPDATE examples, which differ only in the turn info.
+    // Game state of the GAME_STATE_UPDATE examples, which differ only in the turn info
+    // and in whether Bob has left the game.
     private static GameStateUpdateMessage exampleGameState(
         TurnState turnState,
         BonusType activeBonus,
-        int remainingPushes
+        int remainingPushes,
+        boolean bobHasLeft
     ) {
         Tile treasureTile = new Tile(
             List.of(Direction.UP, Direction.RIGHT),
@@ -1599,17 +1604,19 @@ class ServerEventCodecTest {
                 6,
                 List.of(),
                 true,
+                false,
                 false
             ),
             new GamePlayer(
                 "p-102",
                 "Bob",
                 PlayerColor.BLUE,
-                new Coordinates(2, 2),
+                bobHasLeft ? null : new Coordinates(2, 2),
                 new Coordinates(2, 2),
                 6,
                 List.of(),
-                true,
+                !bobHasLeft,
+                bobHasLeft,
                 false
             )
         );
@@ -1629,9 +1636,50 @@ class ServerEventCodecTest {
     }
 
     @Test
+    void writesExplicitNullForPositionOfPlayerWhoHasLeft() throws Exception {
+        String json = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, true)
+        );
+
+        JsonNode bob = mapper.readTree(json).get("data").get("players").get(1);
+
+        assertTrue(bob.has("currentPosition"));
+        assertTrue(bob.get("currentPosition").isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // Missing or null fields.
+        "\"isConnected\":true,\"hasLeft\":false",
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":true",
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":true,\"hasLeft\":null",
+
+        // A player who has left has no figure and is not connected.
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":false,\"hasLeft\":true",
+        "\"currentPosition\":null,\"isConnected\":true,\"hasLeft\":true",
+
+        // A player who is still in the game has a figure.
+        "\"currentPosition\":null,\"isConnected\":false,\"hasLeft\":false"
+    })
+    void rejectsContradictoryGamePlayer(String fields) {
+        String json = """
+        {"playerId":"p-102","username":"Bob","playerColor":"BLUE",
+        "homePosition":{"row":2,"column":2},"remainingTreasureCount":6,
+        "availableBonuses":[],"isAiControlled":false,%s}
+        """.formatted(fields);
+
+        assertThrows(
+            JsonProcessingException.class,
+            () -> mapper.readerFor(GamePlayer.class)
+                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .readValue(json)
+        );
+    }
+
+    @Test
     void writesExplicitNullWithoutActiveBonus() throws Exception {
         String json = codec.encode(
-            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
         );
 
         JsonNode turnInfo = mapper.readTree(json).get("data").get("currentTurnInfo");
@@ -1653,7 +1701,7 @@ class ServerEventCodecTest {
     })
     void rejectsInvalidBonusFieldsInTurnInfo(String fields) throws Exception {
         String valid = codec.encode(
-            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1)
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
         );
         String validFields = "\"activeBonus\":null,\"remainingPushes\":1";
         assertTrue(valid.contains(validFields));

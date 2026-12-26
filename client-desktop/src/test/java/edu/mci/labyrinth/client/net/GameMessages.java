@@ -56,7 +56,7 @@ public final class GameMessages {
     public static GamePlayer player(String id, String name, PlayerColor color,
             Coordinates position, Coordinates home, int remainingTreasures) {
         return new GamePlayer(id, name, color, position, home, remainingTreasures, List.of(),
-                true, false);
+                true, false, false);
     }
 
     /** Creates a complete game state. */

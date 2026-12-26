@@ -396,11 +396,12 @@ public final class GameSession implements AutoCloseable {
     }
 
     private GameStateUpdateMessage snapshotInternal() {
+        // Only players still in the game are listed, so hasLeft is always false.
         var publicPlayers = order.stream().map(players::get).filter(p -> p.active)
             .map(p -> new GamePlayer(p.member.playerId(), p.member.username(),
                 edu.mci.labyrinth.protocol.model.PlayerColor.valueOf(p.member.color().name()),
                 GameStateMapper.coordinates(positions.get(p.member.color())), GameStateMapper.coordinates(p.home),
-                p.deck.size() - p.collected, List.of(), p.connected, false)).toList();
+                p.deck.size() - p.collected, List.of(), p.connected, false, false)).toList();
         Position current = positions.get(currentPlayer().member.color());
         var reachable = phase == TurnState.WAITING_FOR_MOVE && current != null
             ? PathFinder.reachablePositions(board, current).stream()
