@@ -31,6 +31,8 @@ public final class SettingsController {
     @FXML
     private TextField directoryUrl;
     @FXML
+    private TextField host;
+    @FXML
     private TextField rows;
     @FXML
     private TextField cols;
@@ -72,6 +74,7 @@ public final class SettingsController {
                 Map.entry(SettingKey.SERVER_NAME, serverName),
                 Map.entry(SettingKey.PORT, port),
                 Map.entry(SettingKey.DIRECTORY_URL, directoryUrl),
+                Map.entry(SettingKey.HOST, host),
                 Map.entry(SettingKey.ROWS, rows),
                 Map.entry(SettingKey.COLS, cols),
                 Map.entry(SettingKey.MAX_PLAYERS, maxPlayers),

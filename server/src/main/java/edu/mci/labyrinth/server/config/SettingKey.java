@@ -15,6 +15,9 @@ public enum SettingKey {
     /** Address of the shared directory server. */
     DIRECTORY_URL("directory.url", "Verzeichnisadresse"),
 
+    /** Address of the game server. */
+    HOST("server.host", "Host-Adresse"),
+
     /** Number of rows of the board. */
     ROWS("game.rows", "Zeilen"),
 

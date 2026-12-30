@@ -458,13 +458,18 @@ aus Pflichtenheft 6.6; ein ungültiger Wert in der Datei wird durch seinen
 Standardwert ersetzt und als WARN protokolliert, der Server startet trotzdem.
 Die Datei ist lokal und steht in `.gitignore`.
 
+**Host-Adresse (AIP6-74):** Das Feld „Host-Adresse“ im Dialog legt fest, welche
+Adresse das Verzeichnis an Clients weitergibt (A-45). Vorbelegt ist die erste
+nicht-lokale IPv4-Adresse des Rechners. Eine eigene Adresse steht als
+`server.host` in `server.properties`. Bleibt die Vorgabe unverändert oder das
+Feld leer, wird `server.host` leer gespeichert und die Adresse bei jedem Start
+neu ermittelt; so stimmt sie auch nach einem Netzwechsel.
+
 **Verzeichnisserver (AIP6-37):** Zusätzlich zu den Werten aus dem Dialog
-liest der Server aus `server.properties` den Team-Key `directory.apiKey` und
-optional `server.host` (Adresse, die das Verzeichnis an Clients weitergibt;
-ohne Eintrag die erste nicht-lokale IPv4-Adresse, A-45). Beide werden von Hand
-eingetragen, nie im Dialog angezeigt und beim Speichern des Dialogs nicht
-überschrieben. Ohne Team-Key läuft der Server ohne Verzeichnis. Der Client
-nimmt die Verzeichnisadresse über `--directory=URL`, sonst die zuletzt
+liest der Server aus `server.properties` den Team-Key `directory.apiKey`. Er
+wird von Hand eingetragen, nie im Dialog angezeigt und beim Speichern des
+Dialogs nicht überschrieben. Ohne Team-Key läuft der Server ohne Verzeichnis.
+Der Client nimmt die Verzeichnisadresse über `--directory=URL`, sonst die zuletzt
 verwendete, sonst `http://localhost:8080`; auf dem Bildschirm „Server wählen“
 lässt sie sich ändern. Tests nutzen einen Ersatz-Verzeichnisserver im
 Testcode und nie den echten Key.

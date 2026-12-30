@@ -22,7 +22,7 @@ class SettingsStoreTest {
     private Path folder;
 
     private static final ServerSettings CUSTOM = new ServerSettings("Testserver", 9100,
-            "https://directory.example.org", 9, 5, 3, 5, 0, 0, 1, false, 120);
+            "https://directory.example.org", "", 9, 5, 3, 5, 0, 0, 1, false, 120);
 
     @Test
     void usesDefaultsWithoutFile() {
@@ -53,7 +53,7 @@ class SettingsStoreTest {
     @Test
     void keepsUmlautsInName() {
         ServerSettings settings = new ServerSettings("Schätze & Gänge", 9000,
-                "http://localhost:8080", 7, 7, 4, 6, 1800, 3, 3, true, 60);
+                "http://localhost:8080", "", 7, 7, 4, 6, 1800, 3, 3, true, 60);
         SettingsStore store = new SettingsStore(folder.resolve("server.properties"));
 
         store.save(settings);
@@ -157,5 +157,32 @@ class SettingsStoreTest {
 
         assertEquals("secret-key", store.loadDirectorySettings().apiKey());
         assertEquals(CUSTOM, store.load());
+    }
+
+    @Test
+    @Tag("A-45")
+    void savesAndLoadsHost() {
+        SettingsStore store = new SettingsStore(folder.resolve("server.properties"));
+        ServerSettings settings = new ServerSettings("Testserver", 9100,
+                "https://directory.example.org", "10.0.0.5", 9, 5, 3, 5, 0, 0, 1, false, 120);
+
+        store.save(settings);
+
+        assertEquals("10.0.0.5", store.load().host());
+        assertEquals("10.0.0.5", store.loadDirectorySettings().host());
+    }
+
+    @Test
+    @Tag("A-45")
+    void emptyHostReplacesSavedHostByDefault() throws IOException {
+        Path file = folder.resolve("server.properties");
+        Files.writeString(file, "server.host=10.0.0.5\n", StandardCharsets.UTF_8);
+        SettingsStore store = new SettingsStore(file);
+
+        // CUSTOM has an empty host.
+        store.save(CUSTOM);
+
+        assertEquals("", store.load().host());
+        assertEquals(DirectorySettings.defaultHost(), store.loadDirectorySettings().host());
     }
 }
