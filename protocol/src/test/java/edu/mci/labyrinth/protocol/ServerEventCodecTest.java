@@ -2,12 +2,15 @@ package edu.mci.labyrinth.protocol;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import edu.mci.labyrinth.protocol.codec.InvalidMessageException;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.message.event.AchievementCatalogMessage;
 import edu.mci.labyrinth.protocol.message.event.AchievementUnlockedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusCollectedMessage;
 import edu.mci.labyrinth.protocol.message.event.BonusSpawnedMessage;
@@ -17,6 +20,7 @@ import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
 import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStartedMessage;
 import edu.mci.labyrinth.protocol.message.event.GameStateUpdateMessage;
+import edu.mci.labyrinth.protocol.message.event.LobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.event.LobbyStateMessage;
 import edu.mci.labyrinth.protocol.message.event.NextTreasureMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
@@ -26,23 +30,30 @@ import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.Board;
+import edu.mci.labyrinth.protocol.model.BoardSize;
 import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.CurrentTurnInfo;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GamePlayer;
+import edu.mci.labyrinth.protocol.model.GameSettingLimit;
+import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.Tile;
 import edu.mci.labyrinth.protocol.model.Treasure;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
@@ -56,11 +67,11 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /*
- * Tests for the server events of protocol standard 2.0.0.
+ * Tests for the server events of protocol standard 4.0.0.
  *
  * Unless marked otherwise, every JSON text block is copied unchanged from
  * Synpex/lab-protocol, api/asyncapi.yaml at commit
- * 0eb704252362525a71d241249e56f25b38d92484 (info.version 2.0.0),
+ * 7c0291c (info.version 4.0.0),
  * components.messages.<TYPE>.examples, named in the comment above it.
  */
 class ServerEventCodecTest {
@@ -76,7 +87,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("A-46")
     void convertsServerInfoMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: SERVER_INFO, example "server_info".
+        // AsyncAPI 4.0.0: SERVER_INFO, example "server_info".
         String json = """
         {
           "type": "SERVER_INFO",
@@ -102,7 +113,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsConnectAckMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: CONNECT_ACK, example "connect_ack".
+        // AsyncAPI 4.0.0: CONNECT_ACK, example "connect_ack".
         String json = """
         {
           "type": "CONNECT_ACK",
@@ -131,8 +142,92 @@ class ServerEventCodecTest {
 
     @Test
     @Tag("M-09")
+    void convertsLobbySettingsMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: LOBBY_SETTINGS, example "lobby_settings".
+        String json = """
+        {
+          "type": "LOBBY_SETTINGS",
+          "data": {
+            "settings": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 4,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 1800,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            },
+            "defaults": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 4,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 0,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            },
+            "limits": {
+              "boardSize": {"minimum": 3, "maximum": 15},
+              "maxPlayers": {"minimum": 2, "maximum": 4},
+              "treasureCardCount": {"minimum": 0, "maximum": 24},
+              "gameDurationInSeconds": {"minimum": 0},
+              "turnTimeoutInSeconds": {"minimum": 0},
+              "bonusSpawnInterval": {"minimum": 0}
+            }
+          }
+        }
+        """;
+
+        LobbySettingsMessage expected = new LobbySettingsMessage(
+            new LobbySettingsMessage.Data(
+                new GameSettings(new BoardSize(7, 7), 4, 6, 1800, 30, 3),
+                new GameSettings(new BoardSize(7, 7), 4, 6, 0, 30, 3),
+                Map.of(
+                    "boardSize", new GameSettingLimit(3, 15),
+                    "maxPlayers", new GameSettingLimit(2, 4),
+                    "treasureCardCount", new GameSettingLimit(0, 24),
+                    "gameDurationInSeconds", new GameSettingLimit(0, null),
+                    "turnTimeoutInSeconds", new GameSettingLimit(0, null),
+                    "bonusSpawnInterval", new GameSettingLimit(0, null)
+                )
+            )
+        );
+
+        assertRoundTrip(json, LobbySettingsMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        "\"defaults\":%s,\"limits\":{}",
+        "\"settings\":%s,\"limits\":{}",
+        "\"settings\":%1$s,\"defaults\":%1$s",
+        "\"settings\":null,\"defaults\":%s,\"limits\":{}",
+        "\"settings\":%s,\"defaults\":null,\"limits\":{}",
+        "\"settings\":%1$s,\"defaults\":%1$s,\"limits\":null",
+        "\"settings\":%1$s,\"defaults\":%1$s,\"limits\":{\"maxPlayers\":null}"
+    })
+    void rejectsIncompleteLobbySettings(String fields) {
+        String settings = "{\"boardSize\":{\"rows\":7,\"cols\":7},\"maxPlayers\":4,"
+            + "\"treasureCardCount\":6,\"gameDurationInSeconds\":1800,"
+            + "\"turnTimeoutInSeconds\":30,\"bonusSpawnInterval\":3}";
+        String json = "{\"type\":\"LOBBY_SETTINGS\",\"data\":{"
+            + fields.formatted(settings) + "}}";
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
     void convertsLobbyStateMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: LOBBY_STATE, example "lobby_state".
+        // AsyncAPI 4.0.0: LOBBY_STATE, example "lobby_state".
         String json = """
         {
           "type": "LOBBY_STATE",
@@ -176,7 +271,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameStartedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_STARTED, example "game_started".
+        // AsyncAPI 4.0.0: GAME_STARTED, example "game_started".
         String json = """
         {
           "type": "GAME_STARTED",
@@ -210,20 +305,19 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsNextTreasureMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: NEXT_TREASURE, example "next_treasure".
+        // AsyncAPI 4.0.0: NEXT_TREASURE, example "next_treasure".
         String json = """
         {
           "type": "NEXT_TREASURE",
           "data": {
             "treasureId": 4,
-            "name": "Goldene Krone",
             "remainingTreasureCount": 5
           }
         }
         """;
 
         NextTreasureMessage expected = new NextTreasureMessage(
-            new NextTreasureMessage.Data(4, "Goldene Krone", 5)
+            new NextTreasureMessage.Data(4, 5)
         );
 
         assertRoundTrip(json, NextTreasureMessage.class, expected);
@@ -235,20 +329,19 @@ class ServerEventCodecTest {
     void convertsReturnHomeNextTreasureMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: NEXT_TREASURE, example "return_home".
+        // AsyncAPI 4.0.0: NEXT_TREASURE, example "return_home".
         String json = """
         {
           "type": "NEXT_TREASURE",
           "data": {
             "treasureId": null,
-            "name": null,
             "remainingTreasureCount": 0
           }
         }
         """;
 
         NextTreasureMessage expected = new NextTreasureMessage(
-            new NextTreasureMessage.Data(null, null, 0)
+            new NextTreasureMessage.Data(null, 0)
         );
 
         assertRoundTrip(json, NextTreasureMessage.class, expected);
@@ -257,7 +350,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsGameStateUpdateMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_STATE_UPDATE, example "game_state_update".
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example "push_twice_active".
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -301,8 +394,7 @@ class ServerEventCodecTest {
                     "entrances": ["UP", "RIGHT"],
                     "rotation": 0,
                     "treasure": {
-                      "id": 4,
-                      "name": "Goldene Krone"
+                      "id": 4
                     },
                     "bonus": null,
                     "isFixed": false
@@ -363,23 +455,22 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               },
               {
                 "playerId": "p-102",
                 "username": "Bob",
                 "playerColor": "BLUE",
-                "currentPosition": {
-                  "row": 2,
-                  "column": 2
-                },
+                "currentPosition": null,
                 "homePosition": {
                   "row": 2,
                   "column": 2
                 },
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
-                "isConnected": true,
+                "isConnected": false,
+                "hasLeft": true,
                 "isAiControlled": false
               }
             ],
@@ -387,7 +478,9 @@ class ServerEventCodecTest {
               "activePlayerId": "p-101",
               "turnState": "WAITING_FOR_PUSH",
               "turnEndTime": "2026-09-15T18:02:30Z",
-              "reachablePositions": []
+              "reachablePositions": [],
+              "activeBonus": "PUSH_TWICE",
+              "remainingPushes": 2
             }
           }
         }
@@ -396,7 +489,7 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_PUSH)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, BonusType.PUSH_TWICE, 2, true)
         );
     }
 
@@ -405,7 +498,7 @@ class ServerEventCodecTest {
     void convertsBonusPhaseGameStateUpdateMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: GAME_STATE_UPDATE, example "bonus_phase".
+        // AsyncAPI 4.0.0: GAME_STATE_UPDATE, example "game_state_update".
         String json = """
         {
           "type": "GAME_STATE_UPDATE",
@@ -449,8 +542,7 @@ class ServerEventCodecTest {
                     "entrances": ["UP", "RIGHT"],
                     "rotation": 0,
                     "treasure": {
-                      "id": 4,
-                      "name": "Goldene Krone"
+                      "id": 4
                     },
                     "bonus": null,
                     "isFixed": false
@@ -511,6 +603,7 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               },
               {
@@ -528,6 +621,7 @@ class ServerEventCodecTest {
                 "remainingTreasureCount": 6,
                 "availableBonuses": [],
                 "isConnected": true,
+                "hasLeft": false,
                 "isAiControlled": false
               }
             ],
@@ -535,7 +629,9 @@ class ServerEventCodecTest {
               "activePlayerId": "p-101",
               "turnState": "WAITING_FOR_BONUS_USE",
               "turnEndTime": "2026-09-15T18:02:30Z",
-              "reachablePositions": []
+              "reachablePositions": [],
+              "activeBonus": null,
+              "remainingPushes": 1
             }
           }
         }
@@ -544,14 +640,14 @@ class ServerEventCodecTest {
         assertRoundTrip(
             json,
             GameStateUpdateMessage.class,
-            exampleGameState(TurnState.WAITING_FOR_BONUS_USE)
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
         );
     }
 
     @Test
     @Tag("M-09")
     void convertsBonusSpawnedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_SPAWNED, example "bonus_spawned".
+        // AsyncAPI 4.0.0: BONUS_SPAWNED, example "bonus_spawned".
         String json = """
         {
           "type": "BONUS_SPAWNED",
@@ -580,7 +676,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsBonusCollectedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_COLLECTED, example "bonus_collected".
+        // AsyncAPI 4.0.0: BONUS_COLLECTED, example "bonus_collected".
         String json = """
         {
           "type": "BONUS_COLLECTED",
@@ -602,7 +698,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsBeamBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "beam".
+        // AsyncAPI 4.0.0: BONUS_USED, example "beam".
         String json = """
         {
           "type": "BONUS_USED",
@@ -632,7 +728,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsSwapBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "swap".
+        // AsyncAPI 4.0.0: BONUS_USED, example "swap".
         String json = """
         {
           "type": "BONUS_USED",
@@ -659,7 +755,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPushFixedBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "push_fixed".
+        // AsyncAPI 4.0.0: BONUS_USED, example "push_fixed".
         String json = """
         {
           "type": "BONUS_USED",
@@ -689,7 +785,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPushTwiceBonusUsedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: BONUS_USED, example "push_twice".
+        // AsyncAPI 4.0.0: BONUS_USED, example "push_twice".
         String json = """
         {
           "type": "BONUS_USED",
@@ -697,7 +793,20 @@ class ServerEventCodecTest {
             "playerId": "p-101",
             "bonusType": "PUSH_TWICE",
             "details": {
-              "turnState": "WAITING_FOR_PUSH"
+              "pushes": [
+                {
+                  "rowIndex": 1,
+                  "columnIndex": 0,
+                  "rotation": 1,
+                  "direction": "RIGHT"
+                },
+                {
+                  "rowIndex": 0,
+                  "columnIndex": 3,
+                  "rotation": 0,
+                  "direction": "DOWN"
+                }
+              ]
             }
           }
         }
@@ -706,7 +815,10 @@ class ServerEventCodecTest {
         BonusUsedMessage expected = new BonusUsedMessage(
             new BonusUsedMessage.PushTwiceData(
                 "p-101",
-                new BonusUsedMessage.PushTwiceDetails(TurnState.WAITING_FOR_PUSH)
+                new BonusUsedMessage.PushTwiceDetails(List.of(
+                    new Push(1, 0, 1, Direction.RIGHT),
+                    new Push(0, 3, 0, Direction.DOWN)
+                ))
             )
         );
 
@@ -716,21 +828,20 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsTreasureFoundMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: TREASURE_FOUND, example "treasure_found".
+        // AsyncAPI 4.0.0: TREASURE_FOUND, example "treasure_found".
         String json = """
         {
           "type": "TREASURE_FOUND",
           "data": {
             "playerId": "p-101",
             "treasureId": 4,
-            "treasureName": "Goldene Krone",
             "pointsAwarded": 20
           }
         }
         """;
 
         TreasureFoundMessage expected = new TreasureFoundMessage(
-            new TreasureFoundMessage.Data("p-101", 4, "Goldene Krone", 20)
+            new TreasureFoundMessage.Data("p-101", 4, 20)
         );
 
         assertRoundTrip(json, TreasureFoundMessage.class, expected);
@@ -739,7 +850,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPlayerUpdatedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: PLAYER_UPDATED, example "player_updated".
+        // AsyncAPI 4.0.0: PLAYER_UPDATED, example "player_updated".
         String json = """
         {
           "type": "PLAYER_UPDATED",
@@ -764,7 +875,7 @@ class ServerEventCodecTest {
     void convertsConnectionLostPlayerUpdatedMessageInBothDirections()
         throws Exception {
 
-        // AsyncAPI 2.0.0: PLAYER_UPDATED, example "connection-lost".
+        // AsyncAPI 4.0.0: PLAYER_UPDATED, example "connection-lost".
         String json = """
         {
           "type": "PLAYER_UPDATED",
@@ -784,15 +895,107 @@ class ServerEventCodecTest {
 
     @Test
     @Tag("M-09")
+    void convertsAchievementCatalogMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: ACHIEVEMENT_CATALOG, example "achievement_catalog".
+        String json = """
+        {
+          "type": "ACHIEVEMENT_CATALOG",
+          "data": {
+            "achievements": [
+              {
+                "achievement": "RUNNER",
+                "description": "Most steps taken during the game"
+              },
+              {
+                "achievement": "PUSHER",
+                "description": "Most pushes during the game, including bonus pushes"
+              }
+            ]
+          }
+        }
+        """;
+
+        AchievementCatalogMessage expected = new AchievementCatalogMessage(
+            new AchievementCatalogMessage.Data(
+                List.of(
+                    new AchievementCatalogMessage.Achievement(
+                        "RUNNER",
+                        "Most steps taken during the game"
+                    ),
+                    new AchievementCatalogMessage.Achievement(
+                        "PUSHER",
+                        "Most pushes during the game, including bonus pushes"
+                    )
+                )
+            )
+        );
+
+        assertRoundTrip(json, AchievementCatalogMessage.class, expected);
+    }
+
+    @Test
+    @Tag("M-09")
+    void convertsEmptyAchievementCatalogInBothDirections() throws Exception {
+        String json = """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[]}}
+        """;
+
+        AchievementCatalogMessage expected = new AchievementCatalogMessage(
+            new AchievementCatalogMessage.Data(List.of())
+        );
+
+        assertRoundTrip(json, AchievementCatalogMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        """
+        {"type":"ACHIEVEMENT_CATALOG"}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":null}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":null}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[null]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"description":"Most steps"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":"RUNNER"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":null,"description":"Most steps"}]}}
+        """,
+        """
+        {"type":"ACHIEVEMENT_CATALOG","data":{"achievements":[{"achievement":"RUNNER","description":null}]}}
+        """
+    })
+    void rejectsIncompleteAchievementCatalog(String json) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
     void convertsAchievementUnlockedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ACHIEVEMENT_UNLOCKED, example "achievement_unlocked".
+        // AsyncAPI 4.0.0: ACHIEVEMENT_UNLOCKED, example "achievement_unlocked".
         String json = """
         {
           "type": "ACHIEVEMENT_UNLOCKED",
           "data": {
             "playerId": "p-101",
-            "achievement": "LAEUFER",
-            "description": "Meiste überquerte Felder in der Partie",
+            "achievement": "RUNNER",
+            "description": "Most steps taken during the game",
             "points": 15
           }
         }
@@ -801,8 +1004,8 @@ class ServerEventCodecTest {
         AchievementUnlockedMessage expected = new AchievementUnlockedMessage(
             new AchievementUnlockedMessage.Data(
                 "p-101",
-                "LAEUFER",
-                "Meiste überquerte Felder in der Partie",
+                "RUNNER",
+                "Most steps taken during the game",
                 15
             )
         );
@@ -813,7 +1016,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsTimeoutWarningMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: TIMEOUT_WARNING, example "timeout_warning".
+        // AsyncAPI 4.0.0: TIMEOUT_WARNING, example "timeout_warning".
         String json = """
         {
           "type": "TIMEOUT_WARNING",
@@ -834,7 +1037,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsPlayerDisconnectedMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: PLAYER_DISCONNECTED, example "player_disconnected".
+        // AsyncAPI 4.0.0: PLAYER_DISCONNECTED, example "player_disconnected".
         String json = """
         {
           "type": "PLAYER_DISCONNECTED",
@@ -846,16 +1049,61 @@ class ServerEventCodecTest {
         """;
 
         PlayerDisconnectedMessage expected = new PlayerDisconnectedMessage(
-            new PlayerDisconnectedMessage.Data("p-102", "TIMEOUT")
+            new PlayerDisconnectedMessage.Data("p-102", PlayerDisconnectedReason.TIMEOUT)
         );
 
         assertRoundTrip(json, PlayerDisconnectedMessage.class, expected);
     }
 
+    @ParameterizedTest
+    @Tag("M-09")
+    @EnumSource(PlayerDisconnectedReason.class)
+    void convertsEveryPlayerDisconnectedReason(PlayerDisconnectedReason reason) throws Exception {
+        String json = """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"%s"}}
+        """.formatted(reason.name());
+
+        PlayerDisconnectedMessage expected = new PlayerDisconnectedMessage(
+            new PlayerDisconnectedMessage.Data("p-102", reason)
+        );
+
+        assertRoundTrip(json, PlayerDisconnectedMessage.class, expected);
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @EnumSource(GameOverReason.class)
+    void convertsEveryGameOverReason(GameOverReason reason) throws Exception {
+        String json = """
+        {"type":"GAME_OVER","data":{"reason":"%s","winnerPlayerId":"p-101","ranking":[]}}
+        """.formatted(reason.name());
+
+        GameOverMessage expected = new GameOverMessage(
+            new GameOverMessage.Data(reason, "p-101", List.of())
+        );
+
+        assertRoundTrip(json, GameOverMessage.class, expected);
+    }
+
+    @Test
+    @Tag("M-09")
+    void definesExactlyTheReasonsOfTheStandard() {
+        assertEquals(
+            List.of("HOME_REACHED_ALL_TREASURES", "TIME_UP", "TOO_FEW_PLAYERS"),
+            Arrays.stream(GameOverReason.values()).map(GameOverReason::name).toList()
+        );
+        assertEquals(
+            List.of("TIMEOUT", "LEFT", "PROTOCOL_VIOLATION"),
+            Arrays.stream(PlayerDisconnectedReason.values())
+                .map(PlayerDisconnectedReason::name)
+                .toList()
+        );
+    }
+
     @Test
     @Tag("M-09")
     void convertsGameOverMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: GAME_OVER, example "game_over".
+        // AsyncAPI 4.0.0: GAME_OVER, example "game_over".
         String json = """
         {
           "type": "GAME_OVER",
@@ -868,12 +1116,37 @@ class ServerEventCodecTest {
                 "playerId": "p-101",
                 "username": "Alice",
                 "totalScore": 135,
+                "isConnected": true,
+                "hasLeft": false,
+                "scoreBreakdown": {
+                  "treasurePoints": 120,
+                  "achievementPoints": 15
+                },
                 "stats": {
                   "stepsTaken": 48,
                   "tilesPushed": 16,
                   "treasuresCollected": 6,
                   "blockedPaths": 8,
-                  "achievements": ["LAEUFER", "SCHIEBER"]
+                  "achievements": ["RUNNER", "PUSHER"]
+                }
+              },
+              {
+                "rank": 2,
+                "playerId": "p-102",
+                "username": "Bob",
+                "totalScore": 40,
+                "isConnected": false,
+                "hasLeft": true,
+                "scoreBreakdown": {
+                  "treasurePoints": 40,
+                  "achievementPoints": 0
+                },
+                "stats": {
+                  "stepsTaken": 21,
+                  "tilesPushed": 7,
+                  "treasuresCollected": 2,
+                  "blockedPaths": 1,
+                  "achievements": []
                 }
               }
             ]
@@ -883,7 +1156,7 @@ class ServerEventCodecTest {
 
         GameOverMessage expected = new GameOverMessage(
             new GameOverMessage.Data(
-                "HOME_REACHED_ALL_TREASURES",
+                GameOverReason.HOME_REACHED_ALL_TREASURES,
                 "p-101",
                 List.of(
                     new RankingEntry(
@@ -891,7 +1164,20 @@ class ServerEventCodecTest {
                         "p-101",
                         "Alice",
                         135,
-                        new GameStats(48, 16, 6, 8, List.of("LAEUFER", "SCHIEBER"))
+                        new GameStats(48, 16, 6, 8, List.of("RUNNER", "PUSHER")),
+                        true,
+                        false,
+                        new ScoreBreakdown(120, 15)
+                    ),
+                    new RankingEntry(
+                        2,
+                        "p-102",
+                        "Bob",
+                        40,
+                        new GameStats(21, 7, 2, 1, List.of()),
+                        false,
+                        true,
+                        new ScoreBreakdown(40, 0)
                     )
                 )
             )
@@ -903,7 +1189,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsRematchStatusMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: REMATCH_STATUS, example "rematch_status".
+        // AsyncAPI 4.0.0: REMATCH_STATUS, example "rematch_status".
         String json = """
         {
           "type": "REMATCH_STATUS",
@@ -925,7 +1211,7 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void convertsErrorMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ERROR, example "error".
+        // AsyncAPI 4.0.0: ERROR, example "error".
         String json = """
         {
           "type": "ERROR",
@@ -952,7 +1238,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("F-314")
     void convertsErrorMessageWithoutMessageInBothDirections() throws Exception {
-        // AsyncAPI 2.0.0: ERROR, example "diagram-without-message".
+        // AsyncAPI 4.0.0: ERROR, example "diagram-without-message".
         String json = """
         {
           "type": "ERROR",
@@ -973,10 +1259,11 @@ class ServerEventCodecTest {
     @Test
     @Tag("M-09")
     void registersEveryServerEventOfTheStandard() {
-        // The send operations of AsyncAPI 2.0.0, in the order of the standard.
+        // The send operations of the AsyncAPI, in the order of the standard.
         Map<String, Class<? extends Message>> expected = Map.ofEntries(
             Map.entry("SERVER_INFO", ServerInfoMessage.class),
             Map.entry("CONNECT_ACK", ConnectAckMessage.class),
+            Map.entry("LOBBY_SETTINGS", LobbySettingsMessage.class),
             Map.entry("LOBBY_STATE", LobbyStateMessage.class),
             Map.entry("GAME_STARTED", GameStartedMessage.class),
             Map.entry("NEXT_TREASURE", NextTreasureMessage.class),
@@ -984,6 +1271,7 @@ class ServerEventCodecTest {
             Map.entry("BONUS_SPAWNED", BonusSpawnedMessage.class),
             Map.entry("BONUS_COLLECTED", BonusCollectedMessage.class),
             Map.entry("BONUS_USED", BonusUsedMessage.class),
+            Map.entry("ACHIEVEMENT_CATALOG", AchievementCatalogMessage.class),
             Map.entry("TREASURE_FOUND", TreasureFoundMessage.class),
             Map.entry("PLAYER_UPDATED", PlayerUpdatedMessage.class),
             Map.entry("ACHIEVEMENT_UNLOCKED", AchievementUnlockedMessage.class),
@@ -1007,33 +1295,25 @@ class ServerEventCodecTest {
     @Tag("F-314")
     void writesExplicitNullsAfterLastTreasure() throws Exception {
         NextTreasureMessage message = new NextTreasureMessage(
-            new NextTreasureMessage.Data(null, null, 0)
+            new NextTreasureMessage.Data(null, 0)
         );
 
         JsonNode data = mapper.readTree(codec.encode(message)).get("data");
 
         assertTrue(data.has("treasureId"));
         assertTrue(data.get("treasureId").isNull());
-        assertTrue(data.has("name"));
-        assertTrue(data.get("name").isNull());
         assertEquals(0, data.get("remainingTreasureCount").asInt());
-        assertEquals(3, data.size());
+        assertEquals(2, data.size());
     }
 
-    @ParameterizedTest
+    @Test
     @Tag("F-314")
-    @ValueSource(strings = {
-        // Missing treasureId.
-        """
-        {"type":"NEXT_TREASURE","data":{"name":null,"remainingTreasureCount":0}}
-        """,
+    void rejectsNextTreasureWithoutTreasureId() {
+        // treasureId may be null, but it must not be missing.
+        String json = """
+        {"type":"NEXT_TREASURE","data":{"remainingTreasureCount":0}}
+        """;
 
-        // Missing name.
-        """
-        {"type":"NEXT_TREASURE","data":{"treasureId":null,"remainingTreasureCount":0}}
-        """
-    })
-    void rejectsNextTreasureWithoutRequiredNullableFields(String json) {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)
@@ -1060,7 +1340,7 @@ class ServerEventCodecTest {
         assertEquals(Set.of("errorCode", "correlationType"), fieldNamesOf(error));
 
         JsonNode board = mapper.readTree(codec.encode(
-            exampleGameState(TurnState.WAITING_FOR_PUSH)
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, false)
         )).get("data").get("board");
 
         assertFalse(board.has("lastPush"));
@@ -1071,7 +1351,7 @@ class ServerEventCodecTest {
     @Tag("M-09")
     @Tag("F-314")
     void convertsBoardWithLastPushInBothDirections() throws Exception {
-        // Not an AsyncAPI example: no example of 2.0.0 contains lastPush.
+        // Not an AsyncAPI example: no example of 4.0.0 contains lastPush.
         // Built from the schemas Board and Push.
         String json = """
         {
@@ -1134,7 +1414,7 @@ class ServerEventCodecTest {
                     true
                 )
             ),
-            exampleGameState(TurnState.WAITING_FOR_PUSH),
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, false),
             new PlayerUpdatedMessage(
                 new PlayerUpdatedMessage.Data("p-101", true, true)
             ),
@@ -1181,7 +1461,10 @@ class ServerEventCodecTest {
                 "p-101", new Push(0, 2, 2, Direction.DOWN)
             )),
             new BonusUsedMessage(new BonusUsedMessage.PushTwiceData(
-                "p-101", new BonusUsedMessage.PushTwiceDetails(TurnState.WAITING_FOR_PUSH)
+                "p-101", new BonusUsedMessage.PushTwiceDetails(List.of(
+                    new Push(1, 0, 1, Direction.RIGHT),
+                    new Push(0, 3, 0, Direction.DOWN)
+                ))
             ))
         );
 
@@ -1260,7 +1543,7 @@ class ServerEventCodecTest {
         {"type":"GAME_STATE_UPDATE","data":{"board":null,"players":[],"currentTurnInfo":null}}
         """,
         """
-        {"type":"TREASURE_FOUND","data":{"playerId":"p-101","treasureName":"Goldene Krone","pointsAwarded":20}}
+        {"type":"TREASURE_FOUND","data":{"playerId":"p-101","pointsAwarded":20}}
         """,
         """
         {"type":"PLAYER_UPDATED","data":{"isConnected":false}}
@@ -1275,6 +1558,29 @@ class ServerEventCodecTest {
         """,
         """
         {"type":"GAME_OVER","data":{"reason":"HOME_REACHED_ALL_TREASURES","winnerPlayerId":null,"ranking":[]}}
+        """,
+
+        // Missing, null or unknown reasons; the values are case-sensitive.
+        """
+        {"type":"GAME_OVER","data":{"winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"GAME_OVER","data":{"reason":null,"winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"GAME_OVER","data":{"reason":"ADMIN_ABORT","winnerPlayerId":"p-101","ranking":[]}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102"}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":null}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"KICKED"}}
+        """,
+        """
+        {"type":"PLAYER_DISCONNECTED","data":{"playerId":"p-102","reason":"left"}}
         """,
 
         // Missing, unknown or mismatching bonus type and missing details.
@@ -1292,6 +1598,23 @@ class ServerEventCodecTest {
         """,
         """
         {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":null}}
+        """,
+
+        // PUSH_TWICE needs exactly two pushes; the turn phase of 2.0.0 is not enough.
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"turnState":"WAITING_FOR_PUSH"}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":null}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"}]}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},null]}}}
+        """,
+        """
+        {"type":"BONUS_USED","data":{"playerId":"p-101","bonusType":"PUSH_TWICE","details":{"pushes":[{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"},{"rowIndex":1,"columnIndex":0,"rotation":1,"direction":"RIGHT"}]}}}
         """,
 
         // Unknown error code.
@@ -1322,12 +1645,18 @@ class ServerEventCodecTest {
         );
     }
 
-    // Game state of the GAME_STATE_UPDATE examples, which differ only in turnState.
-    private static GameStateUpdateMessage exampleGameState(TurnState turnState) {
+    // Game state of the GAME_STATE_UPDATE examples, which differ only in the turn info
+    // and in whether Bob has left the game.
+    private static GameStateUpdateMessage exampleGameState(
+        TurnState turnState,
+        BonusType activeBonus,
+        int remainingPushes,
+        boolean bobHasLeft
+    ) {
         Tile treasureTile = new Tile(
             List.of(Direction.UP, Direction.RIGHT),
             0,
-            new Treasure(4, "Goldene Krone"),
+            new Treasure(4),
             null,
             false
         );
@@ -1354,17 +1683,19 @@ class ServerEventCodecTest {
                 6,
                 List.of(),
                 true,
+                false,
                 false
             ),
             new GamePlayer(
                 "p-102",
                 "Bob",
                 PlayerColor.BLUE,
-                new Coordinates(2, 2),
+                bobHasLeft ? null : new Coordinates(2, 2),
                 new Coordinates(2, 2),
                 6,
                 List.of(),
-                true,
+                !bobHasLeft,
+                bobHasLeft,
                 false
             )
         );
@@ -1373,11 +1704,139 @@ class ServerEventCodecTest {
             "p-101",
             turnState,
             "2026-09-15T18:02:30Z",
-            List.of()
+            List.of(),
+            activeBonus,
+            remainingPushes
         );
 
         return new GameStateUpdateMessage(
             new GameStateUpdateMessage.Data(board, players, turnInfo)
+        );
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        // Missing fields.
+        "\"hasLeft\":false,\"scoreBreakdown\":{\"treasurePoints\":1,\"achievementPoints\":0}",
+        "\"isConnected\":true,\"scoreBreakdown\":{\"treasurePoints\":1,\"achievementPoints\":0}",
+        "\"isConnected\":true,\"hasLeft\":false",
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":{\"achievementPoints\":0}",
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":{\"treasurePoints\":1}",
+
+        // Null instead of a value.
+        "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":null"
+    })
+    void rejectsIncompleteRankingEntry(String fields) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(gameOverWithRankingFields(fields))
+        );
+    }
+
+    @Test
+    @Tag("F-314")
+    void ignoresFurtherKindsOfPoints() throws Exception {
+        String json = gameOverWithRankingFields(
+            "\"isConnected\":true,\"hasLeft\":false,\"scoreBreakdown\":"
+                + "{\"treasurePoints\":1,\"achievementPoints\":2,\"winnerBonusPoints\":3}"
+        );
+
+        GameOverMessage message = assertInstanceOf(GameOverMessage.class, codec.decode(json));
+
+        assertEquals(
+            new ScoreBreakdown(1, 2),
+            message.data().ranking().get(0).scoreBreakdown()
+        );
+    }
+
+    private static String gameOverWithRankingFields(String fields) {
+        return """
+        {"type":"GAME_OVER","data":{"reason":"TIME_UP","winnerPlayerId":"p-101","ranking":[
+        {"rank":1,"playerId":"p-101","username":"Alice","totalScore":6,
+        "stats":{"stepsTaken":0,"tilesPushed":0,"treasuresCollected":0,"blockedPaths":0,"achievements":[]},
+        %s}]}}
+        """.formatted(fields);
+    }
+
+    @Test
+    @Tag("M-09")
+    void writesExplicitNullForPositionOfPlayerWhoHasLeft() throws Exception {
+        String json = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_PUSH, null, 1, true)
+        );
+
+        JsonNode bob = mapper.readTree(json).get("data").get("players").get(1);
+
+        assertTrue(bob.has("currentPosition"));
+        assertTrue(bob.get("currentPosition").isNull());
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        // Missing or null fields.
+        "\"isConnected\":true,\"hasLeft\":false",
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":true",
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":true,\"hasLeft\":null",
+
+        // A player who has left has no figure and is not connected.
+        "\"currentPosition\":{\"row\":2,\"column\":2},\"isConnected\":false,\"hasLeft\":true",
+        "\"currentPosition\":null,\"isConnected\":true,\"hasLeft\":true",
+
+        // A player who is still in the game has a figure.
+        "\"currentPosition\":null,\"isConnected\":false,\"hasLeft\":false"
+    })
+    void rejectsContradictoryGamePlayer(String fields) {
+        String json = """
+        {"playerId":"p-102","username":"Bob","playerColor":"BLUE",
+        "homePosition":{"row":2,"column":2},"remainingTreasureCount":6,
+        "availableBonuses":[],"isAiControlled":false,%s}
+        """.formatted(fields);
+
+        assertThrows(
+            JsonProcessingException.class,
+            () -> mapper.readerFor(GamePlayer.class)
+                .with(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .readValue(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
+    void writesExplicitNullWithoutActiveBonus() throws Exception {
+        String json = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
+        );
+
+        JsonNode turnInfo = mapper.readTree(json).get("data").get("currentTurnInfo");
+
+        assertTrue(turnInfo.has("activeBonus"));
+        assertTrue(turnInfo.get("activeBonus").isNull());
+    }
+
+    @ParameterizedTest
+    @Tag("M-09")
+    @ValueSource(strings = {
+        // Missing activeBonus or remainingPushes.
+        "\"remainingPushes\":1",
+        "\"activeBonus\":null",
+
+        // Unknown bonus and invalid numbers.
+        "\"activeBonus\":\"FLY\",\"remainingPushes\":1",
+        "\"activeBonus\":null,\"remainingPushes\":null",
+        "\"activeBonus\":null,\"remainingPushes\":1.5"
+    })
+    void rejectsInvalidBonusFieldsInTurnInfo(String fields) throws Exception {
+        String valid = codec.encode(
+            exampleGameState(TurnState.WAITING_FOR_BONUS_USE, null, 1, false)
+        );
+        String validFields = "\"activeBonus\":null,\"remainingPushes\":1";
+        assertTrue(valid.contains(validFields));
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(valid.replace(validFields, fields))
         );
     }
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import edu.mci.labyrinth.server.config.DirectorySettings;
 import edu.mci.labyrinth.server.config.ServerSettings;
 import edu.mci.labyrinth.server.config.SettingKey;
 import java.util.List;
@@ -75,6 +76,42 @@ class SettingsViewModelTest {
 
         assertEquals("9000", viewModel.text(SettingKey.PORT).get());
         assertEquals(List.of(), viewModel.errors());
+    }
+
+    @Test
+    @Tag("A-45")
+    void showsDefaultHostIfNoneIsSet() {
+        assertEquals(DirectorySettings.defaultHost(), viewModel.text(SettingKey.HOST).get());
+    }
+
+    @Test
+    @Tag("A-45")
+    void submitsUnchangedDefaultHostAsEmpty() {
+        ServerSettings settings = viewModel.submit().orElseThrow();
+
+        assertEquals("", settings.host());
+    }
+
+    @Test
+    @Tag("A-45")
+    void submitsEmptyHostAsEmpty() {
+        viewModel.text(SettingKey.HOST).set("");
+
+        ServerSettings settings = viewModel.submit().orElseThrow();
+
+        assertEquals("", settings.host());
+    }
+
+    @Test
+    @Tag("A-45")
+    void submitsAndShowsOwnHost() {
+        viewModel.text(SettingKey.HOST).set("labyrinth.example.org");
+
+        ServerSettings settings = viewModel.submit().orElseThrow();
+        SettingsViewModel nextStart = new SettingsViewModel(settings);
+
+        assertEquals("labyrinth.example.org", settings.host());
+        assertEquals("labyrinth.example.org", nextStart.text(SettingKey.HOST).get());
     }
 
     @Test

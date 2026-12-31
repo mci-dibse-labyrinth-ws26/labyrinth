@@ -30,7 +30,7 @@ public final class GameMessages {
                 .map(direction -> Direction.valueOf(direction.name())).sorted().toList(),
                 tile.rotation(),
                 tile.treasure() == null ? null
-                        : new Treasure(tile.treasure().id(), tile.treasure().name()),
+                        : new Treasure(tile.treasure().id()),
                 tile.bonus() == null ? null : BonusType.valueOf(tile.bonus().name()),
                 tile.fixed());
     }
@@ -56,7 +56,7 @@ public final class GameMessages {
     public static GamePlayer player(String id, String name, PlayerColor color,
             Coordinates position, Coordinates home, int remainingTreasures) {
         return new GamePlayer(id, name, color, position, home, remainingTreasures, List.of(),
-                true, false);
+                true, false, false);
     }
 
     /** Creates a complete game state. */
@@ -64,6 +64,7 @@ public final class GameMessages {
             String activePlayerId, TurnState phase, String turnEndTime,
             List<Coordinates> reachable) {
         return new GameStateUpdateMessage(new GameStateUpdateMessage.Data(board, players,
-                new CurrentTurnInfo(activePlayerId, phase, turnEndTime, reachable)));
+                new CurrentTurnInfo(activePlayerId, phase, turnEndTime, reachable, null,
+                        phase == TurnState.WAITING_FOR_PUSH ? 1 : 0)));
     }
 }

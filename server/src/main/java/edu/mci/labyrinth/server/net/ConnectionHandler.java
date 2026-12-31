@@ -293,8 +293,8 @@ public final class ConnectionHandler {
         } else if (!session.isLoggedIn()) {
             reject(session, ErrorCode.PLAYER_NOT_CONNECTED, MessageValidator.typeOf(command),
                 "Send CONNECT first");
-        } else if (command instanceof StartGameMessage startGame) {
-            handleStartGame(session, startGame);
+        } else if (command instanceof StartGameMessage) {
+            handleStartGame(session);
         } else {
             if (gameSession == null) {
                 reject(session, ErrorCode.INVALID_TURN_PHASE, MessageValidator.typeOf(command),
@@ -340,24 +340,13 @@ public final class ConnectionHandler {
         updateLobbyCountdown();
     }
 
-    private void handleStartGame(ClientSession session, StartGameMessage command) {
+    private void handleStartGame(ClientSession session) {
         try {
             StartGameAdminValidator.validate(
                 lobby, session.member().playerId());
 
-            GameStartSettings settings =
-                defaultGameSettings.withOverrides(command.data());
-
-            Integer requestedTimeout = command.data().turnTimeoutInSeconds();
-
-            if (requestedTimeout != null
-                && requestedTimeout != GameStartSettings.TURN_TIMEOUT_IN_SECONDS) {
-                LOG.warn("Requested turn timeout of {} s ignored; using {} s",
-                    requestedTimeout,
-                    GameStartSettings.TURN_TIMEOUT_IN_SECONDS);
-            }
-
-            startGame(settings);
+            // START_GAME carries no settings, so the game starts with those of the server.
+            startGame(defaultGameSettings);
 
         } catch (GameStartRejectedException exception) {
             ErrorCode code = switch (exception.reason()) {

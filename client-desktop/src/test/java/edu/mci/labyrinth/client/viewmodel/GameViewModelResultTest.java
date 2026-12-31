@@ -12,8 +12,10 @@ import edu.mci.labyrinth.core.Direction;
 import edu.mci.labyrinth.core.PlayerColor;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.protocol.message.event.GameOverMessage;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -24,13 +26,14 @@ class GameViewModelResultTest {
 
     private final GameFixture game = new GameFixture();
 
-    private static GameOverMessage result(String reason, String winner) {
+    private static GameOverMessage result(GameOverReason reason, String winner) {
         return new GameOverMessage(new GameOverMessage.Data(reason, winner, List.of(
                 new RankingEntry(1, ANNA_ID, "Anna", 48, new GameStats(17, 6, 3, 2,
-                        List.of("LAEUFER", "BLOCKER"))),
+                        List.of("LAEUFER", "BLOCKER")), true, false, new ScoreBreakdown(40, 8)),
                 new RankingEntry(2, JULIA_ID, "Julia", 20, new GameStats(9, 6, 2, 0,
-                        List.of())),
-                new RankingEntry(3, "p9", "Chris", 0, new GameStats(0, 1, 0, 0, List.of())))));
+                        List.of()), true, false, new ScoreBreakdown(20, 0)),
+                new RankingEntry(3, "p9", "Chris", 0, new GameStats(0, 1, 0, 0, List.of()),
+                        false, true, new ScoreBreakdown(0, 0)))));
     }
 
     @Test
@@ -39,7 +42,7 @@ class GameViewModelResultTest {
         GameViewModel viewModel = game.viewModel();
         game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
 
-        game.server.deliver(result("HOME_REACHED_ALL_TREASURES", ANNA_ID));
+        game.server.deliver(result(GameOverReason.HOME_REACHED_ALL_TREASURES, ANNA_ID));
 
         assertTrue(viewModel.gameOverProperty().get());
         assertEquals(List.of(
@@ -60,7 +63,7 @@ class GameViewModelResultTest {
         game.start();
         GameViewModel viewModel = game.viewModel();
 
-        game.server.deliver(result("TIME_UP", JULIA_ID));
+        game.server.deliver(result(GameOverReason.TIME_UP, JULIA_ID));
 
         assertEquals("Die Spielzeit ist abgelaufen. Du hast gewonnen!",
                 viewModel.resultTextProperty().get());
@@ -73,7 +76,7 @@ class GameViewModelResultTest {
         game.send(JULIA_ID, TurnState.WAITING_FOR_PUSH);
         viewModel.selectInsertion(new Push(1, Direction.RIGHT));
 
-        game.server.deliver(result("ADMIN_ABORT", ANNA_ID));
+        game.server.deliver(result(GameOverReason.TIME_UP, ANNA_ID));
 
         assertEquals(Phase.OVER, viewModel.phaseProperty().get());
         assertNull(viewModel.selectedPushProperty().get());
@@ -90,7 +93,7 @@ class GameViewModelResultTest {
     void showsAResultThatArrivedBeforeTheView() {
         game.start();
         game.send(ANNA_ID, TurnState.WAITING_FOR_MOVE);
-        game.server.deliver(result("TOO_FEW_PLAYERS", JULIA_ID));
+        game.server.deliver(result(GameOverReason.TOO_FEW_PLAYERS, JULIA_ID));
 
         GameViewModel viewModel = game.viewModel();
 

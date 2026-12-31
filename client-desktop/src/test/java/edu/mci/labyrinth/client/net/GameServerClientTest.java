@@ -27,11 +27,14 @@ import edu.mci.labyrinth.protocol.message.event.PlayerDisconnectedMessage;
 import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.GameStats;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.Push;
 import edu.mci.labyrinth.protocol.model.RankingEntry;
+import edu.mci.labyrinth.protocol.model.ScoreBreakdown;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -52,8 +55,6 @@ class GameServerClientTest {
     private static final ServerEntry SERVER = ServerEntry.direct("localhost", 9000);
     private static final LobbyPlayer JULIA = player("p1", "Julia", PlayerColor.RED, true);
     private static final LobbyPlayer ANNA = player("p2", "Anna", PlayerColor.BLUE, false);
-    private static final StartGameMessage.Data SETTINGS = new StartGameMessage.Data(
-            new StartGameMessage.BoardSize(7, 7), 4, 6, 1800, null, 3);
 
     private static final Push PUSH = new Push(1, 0, 2, Direction.RIGHT);
 
@@ -73,9 +74,11 @@ class GameServerClientTest {
 
     private static GameOverMessage gameOver() {
         GameStats stats = new GameStats(4, 3, 2, 0, List.of());
-        return new GameOverMessage(new GameOverMessage.Data("HOME_REACHED_ALL_TREASURES", "p1",
-                List.of(new RankingEntry(1, "p1", "Julia", 35, stats),
-                        new RankingEntry(2, "p2", "Anna", 10, stats))));
+        return new GameOverMessage(new GameOverMessage.Data(GameOverReason.HOME_REACHED_ALL_TREASURES, "p1",
+                List.of(new RankingEntry(1, "p1", "Julia", 35, stats, true, false,
+                                new ScoreBreakdown(35, 0)),
+                        new RankingEntry(2, "p2", "Anna", 10, stats, true, false,
+                                new ScoreBreakdown(10, 0)))));
     }
 
     /** Logs in as Julia, starts a game and delivers the first state. */
@@ -171,7 +174,7 @@ class GameServerClientTest {
         server.sendLobby(true, JULIA, ANNA);
 
         server.deliver(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p2", "LEFT")));
+                new PlayerDisconnectedMessage.Data("p2", PlayerDisconnectedReason.LEFT)));
 
         assertEquals(List.of(JULIA), client.lobbyPlayers());
     }
@@ -181,19 +184,18 @@ class GameServerClientTest {
     void sendsStartGameFromTheLobby() {
         server.logIn(client, SERVER, JULIA);
 
-        assertTrue(client.startGame(SETTINGS));
+        assertTrue(client.startGame());
 
-        StartGameMessage start = assertInstanceOf(StartGameMessage.class, server.lastSent());
-        assertEquals(SETTINGS, start.data());
+        assertInstanceOf(StartGameMessage.class, server.lastSent());
     }
 
     @Test
     void sendsNoStartGameOutsideTheLobby() {
-        assertFalse(client.startGame(SETTINGS));
+        assertFalse(client.startGame());
 
         client.connect(SERVER, "Julia");
         server.sendServerInfo();
-        assertFalse(client.startGame(SETTINGS));
+        assertFalse(client.startGame());
 
         assertFalse(server.sent().stream().anyMatch(StartGameMessage.class::isInstance));
     }
@@ -217,7 +219,7 @@ class GameServerClientTest {
         GameStateUpdateMessage update = state(TurnState.WAITING_FOR_MOVE);
 
         server.deliver(update);
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
 
         assertEquals(update.data(), client.gameStateProperty().get());
         assertEquals(5, client.nextTreasureProperty().get().treasureId());
@@ -234,7 +236,7 @@ class GameServerClientTest {
         server.logIn(client, SERVER, JULIA);
 
         server.deliver(state(TurnState.WAITING_FOR_PUSH));
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
         server.deliver(gameOver());
 
         assertNull(client.gameStateProperty().get());
@@ -245,7 +247,7 @@ class GameServerClientTest {
     @Test
     void startsEveryGameWithoutTheStateOfTheGameBefore() {
         startGame();
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
         server.deliver(gameOver());
 
         server.startGame(7, 7);
@@ -305,7 +307,7 @@ class GameServerClientTest {
     @Test
     void forgetsTheGameWhenLeaving() {
         startGame();
-        server.sendNextTreasure(5, "Schwert", 2);
+        server.sendNextTreasure(5, 2);
 
         client.disconnect();
 
@@ -357,7 +359,7 @@ class GameServerClientTest {
     @Tag("V-15")
     void keepsTheLobbyWhenTheStartIsRejected() {
         server.logIn(client, SERVER, JULIA);
-        client.startGame(SETTINGS);
+        client.startGame();
 
         server.sendError(ErrorCode.INVALID_CONFIG, "START_GAME");
 
@@ -365,7 +367,7 @@ class GameServerClientTest {
         assertEquals(ErrorTexts.forCode(ErrorCode.INVALID_CONFIG),
                 client.errorMessageProperty().get());
 
-        client.startGame(SETTINGS);
+        client.startGame();
         assertEquals("", client.errorMessageProperty().get());
     }
 
@@ -426,7 +428,7 @@ class GameServerClientTest {
         server.logIn(client, SERVER, JULIA);
         old.onClose(1000, "old");
         old.onMessage(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data("p1", "LEFT")));
+                new PlayerDisconnectedMessage.Data("p1", PlayerDisconnectedReason.LEFT)));
 
         assertEquals(State.IN_LOBBY, client.stateProperty().get());
         assertEquals(List.of(JULIA), client.lobbyPlayers());

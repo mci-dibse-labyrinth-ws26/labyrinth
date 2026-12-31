@@ -1,5 +1,6 @@
 package edu.mci.labyrinth.server.ui;
 
+import edu.mci.labyrinth.server.config.DirectorySettings;
 import edu.mci.labyrinth.server.config.ServerSettings;
 import edu.mci.labyrinth.server.config.SettingKey;
 import edu.mci.labyrinth.server.config.SettingsError;
@@ -29,6 +30,9 @@ public final class SettingsViewModel {
     private final BooleanProperty autostart = new SimpleBooleanProperty();
     private final ObservableList<String> errors = FXCollections.observableArrayList();
 
+    /** Address shown if no host is set (A-45); read once, so load and submit use the same one. */
+    private final String defaultHost = DirectorySettings.defaultHost();
+
     /**
      * Creates a form filled with the given settings.
      *
@@ -46,12 +50,17 @@ public final class SettingsViewModel {
     /**
      * Fills the form with the given settings and clears the errors.
      *
+     * <p>An empty host is shown as the default address of this computer (A-45).
+     *
      * @param settings the settings to show
      */
     public void load(ServerSettings settings) {
         settings.toValues().forEach((key, value) -> {
             if (key == SettingKey.AUTOSTART) {
                 autostart.set(Boolean.parseBoolean(value));
+            } else if (key == SettingKey.HOST && value.isEmpty()) {
+                // No own address set: show the default, so the user sees what is used.
+                texts.get(key).set(defaultHost);
             } else {
                 texts.get(key).set(value);
             }
@@ -95,6 +104,9 @@ public final class SettingsViewModel {
     /**
      * Checks the entered values.
      *
+     * <p>If the host still is the default address, it is returned as an empty text. The address
+     * is then determined again on every start and stays correct in another network (A-45).
+     *
      * @return the settings if all values are valid; otherwise empty, and {@link #errors()}
      *     lists every rejected value with its reason (F-202)
      */
@@ -102,6 +114,12 @@ public final class SettingsViewModel {
         Map<SettingKey, String> values = new EnumMap<>(SettingKey.class);
         texts.forEach((key, property) -> values.put(key, property.get()));
         values.put(SettingKey.AUTOSTART, Boolean.toString(autostart.get()));
+
+        // Do not store the default address: it may differ on the next start.
+        String enteredHost = values.get(SettingKey.HOST).strip();
+        if (enteredHost.equals(defaultHost)) {
+            values.put(SettingKey.HOST, "");
+        }
 
         ValidationResult result = SettingsValidator.validate(values);
         errors.setAll(result.errors().stream().map(SettingsError::describe).toList());

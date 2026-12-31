@@ -65,6 +65,7 @@ public final class SettingsValidator {
 
         Integer port = checker.intInRange(SettingKey.PORT, MIN_PORT, MAX_PORT);
         String directoryUrl = checker.text(SettingKey.DIRECTORY_URL).strip();
+        String host = checker.text(SettingKey.HOST).strip();
         if (!isHttpUrl(directoryUrl)) {
             checker.reject(SettingKey.DIRECTORY_URL,
                     "muss eine Adresse wie http://localhost:8080 sein");
@@ -100,7 +101,7 @@ public final class SettingsValidator {
         if (!checker.errors.isEmpty()) {
             return new ValidationResult(Optional.empty(), checker.errors);
         }
-        return new ValidationResult(Optional.of(new ServerSettings(name, port, directoryUrl,
+        return new ValidationResult(Optional.of(new ServerSettings(name, port, directoryUrl, host,
                 rows, cols, maxPlayers, treasures, duration, bonusInterval, maxBonuses,
                 autostart, countdown)), List.of());
     }

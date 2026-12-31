@@ -8,12 +8,15 @@ import java.util.Objects;
 
 /**
  * The active player, the current turn phase and the turn deadline.
- * Corresponds to the schema {@code CurrentTurnInfo} in protocol standard 2.0.0.
  * @param activePlayerId identifier of the player whose turn it is
  * @param turnState current phase of the turn
  * @param turnEndTime end of the turn as an ISO-8601 UTC timestamp ending in {@code Z},
  * kept as the exact text sent by the server
  * @param reachablePositions positions the active player can move to; may be empty
+ * @param activeBonus bonus activated in this turn; required, null without a bonus
+ * and then written as an explicit null
+ * @param remainingPushes pushes still to be made in this turn, from 0 to 2;
+ * 2 only after activating {@code PUSH_TWICE}
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CurrentTurnInfo(
@@ -27,13 +30,19 @@ public record CurrentTurnInfo(
     String turnEndTime,
 
     @JsonProperty(value = "reachablePositions", required = true)
-    List<Coordinates> reachablePositions
+    List<Coordinates> reachablePositions,
+
+    @JsonProperty(value = "activeBonus", required = true)
+    BonusType activeBonus,
+
+    @JsonProperty(value = "remainingPushes", required = true)
+    int remainingPushes
 ) {
 
     /**
      * Validates the required properties and defensively copies the positions.
-     * @throws IllegalArgumentException if a required property is null
-     * or reachablePositions contains null
+     * @throws IllegalArgumentException if activePlayerId, turnState, turnEndTime
+     * or reachablePositions is null, or reachablePositions contains null
      */
     public CurrentTurnInfo {
         if (activePlayerId == null) {

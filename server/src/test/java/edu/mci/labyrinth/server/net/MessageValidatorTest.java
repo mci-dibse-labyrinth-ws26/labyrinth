@@ -9,6 +9,7 @@ import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.Message;
 import edu.mci.labyrinth.protocol.message.command.ConnectMessage;
 import edu.mci.labyrinth.protocol.message.command.DisconnectMessage;
+import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Tag;
@@ -35,6 +36,19 @@ class MessageValidatorTest {
     void acceptsCommandWithoutPayloadFields() throws InvalidCommandException {
         assertInstanceOf(DisconnectMessage.class,
                 validator.validate("{\"type\":\"DISCONNECT\",\"data\":{}}"));
+    }
+
+    @Test
+    void acceptsUpdateLobbySettings() throws InvalidCommandException {
+        String json = "{\"type\":\"UPDATE_LOBBY_SETTINGS\",\"data\":{\"settings\":{"
+                + "\"boardSize\":{\"rows\":7,\"cols\":7},\"maxPlayers\":3,"
+                + "\"treasureCardCount\":6,\"gameDurationInSeconds\":1800,"
+                + "\"turnTimeoutInSeconds\":30,\"bonusSpawnInterval\":3}}}";
+
+        Message message = validator.validate(json);
+
+        assertInstanceOf(UpdateLobbySettingsMessage.class, message);
+        assertEquals("UPDATE_LOBBY_SETTINGS", MessageValidator.typeOf(message));
     }
 
     @Test
