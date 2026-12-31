@@ -3,10 +3,10 @@ package edu.mci.labyrinth.protocol.message.event;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 
 /**
- * A server event announcing that a player has left or was removed.
- * Corresponds to the message {@code PLAYER_DISCONNECTED} in protocol standard 2.0.0.
+ * A server event announcing that a player has permanently left or was removed.
  * @param data disconnection details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -27,10 +27,8 @@ public record PlayerDisconnectedMessage(
 
     /**
      * The disconnection details.
-     * Corresponds to the schema {@code PlayerDisconnectedData} in protocol standard 2.0.0.
      * @param playerId identifier of the removed player
-     * @param reason reason for the removal, for example {@code TIMEOUT};
-     * free text because the standard defines no complete list
+     * @param reason reason for the removal
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Data(
@@ -38,7 +36,7 @@ public record PlayerDisconnectedMessage(
         String playerId,
 
         @JsonProperty(value = "reason", required = true)
-        String reason
+        PlayerDisconnectedReason reason
     ) {
 
         /**

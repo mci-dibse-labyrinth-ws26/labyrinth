@@ -10,7 +10,6 @@ import edu.mci.labyrinth.core.Board;
 import edu.mci.labyrinth.core.GameConfig;
 import edu.mci.labyrinth.core.InvalidConfigException;
 import edu.mci.labyrinth.core.PlayerColor;
-import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import java.util.ArrayList;
 import java.util.List;
@@ -213,10 +212,11 @@ public final class LobbyViewModel {
     }
 
     /**
-     * Asks the server to start the game with the current configuration ({@code START_GAME}).
-     * Without the right to start nothing happens; a configuration the core already rejects
-     * sets {@link #errorMessageProperty()} and is not sent. The game view opens with
-     * {@code GAME_STARTED}.
+     * Asks the server to start the game ({@code START_GAME}). Since protocol standard 4.0.0
+     * this message carries no settings, so the configuration chosen here does not reach the
+     * server yet. Without the right to start nothing happens; a configuration the core already
+     * rejects sets {@link #errorMessageProperty()} and no message is sent. The game view opens
+     * with {@code GAME_STARTED}.
      */
     public void startGame() {
         if (!canStart.get()) {
@@ -229,14 +229,7 @@ public final class LobbyViewModel {
             return;
         }
         errorMessage.set("");
-        StartGameMessage.Data settings = new StartGameMessage.Data(
-                new StartGameMessage.BoardSize(rows.get(), cols.get()),
-                maxPlayers.get(),
-                treasuresPerPlayer.get(),
-                gameDurationMinutes.get() * 60,
-                null,
-                bonusSpawnInterval.get());
-        if (client.startGame(settings)) {
+        if (client.startGame()) {
             waitingForStart.set(true);
         }
     }

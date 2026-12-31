@@ -8,7 +8,7 @@ import edu.mci.labyrinth.protocol.model.Tile;
 /**
  * A server event announcing the start of the game with board size and spare tile.
  * It is not a full board snapshot; a complete {@code GAME_STATE_UPDATE} follows.
- * Corresponds to the message {@code GAME_STARTED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code GAME_STARTED} in protocol standard 4.0.0.
  * @param data start details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -29,7 +29,7 @@ public record GameStartedMessage(
 
     /**
      * The start details.
-     * Corresponds to the schema {@code GameStartedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code GameStartedData} in protocol standard 4.0.0.
      * @param rows number of board rows
      * @param cols number of board columns
      * @param gameEndTime end of the game as an ISO-8601 UTC timestamp ending in {@code Z},

@@ -2,7 +2,6 @@ package edu.mci.labyrinth.server.lobby;
 
 import edu.mci.labyrinth.core.GameConfig;
 import edu.mci.labyrinth.core.RuleValidator;
-import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
 
 /**
  * Settings for the next game, validated when the game starts (A-36, V-15).
@@ -36,23 +35,6 @@ public record GameStartSettings(
     }
 
     /**
-     * Applies the settings requested by the admin.
-     * Omitted values retain their defaults.
-     *
-     * @param request requested game settings
-     * @return settings with the requested overrides
-     */
-    public GameStartSettings withOverrides(StartGameMessage.Data request) {
-        return new GameStartSettings(
-            request.boardSize().rows(),
-            request.boardSize().cols(),
-            orDefault(request.maxPlayers(), maxPlayers),
-            orDefault(request.treasureCardCount(), treasuresPerPlayer),
-            orDefault(request.gameDurationInSeconds(), gameDurationInSeconds),
-            orDefault(request.bonusSpawnInterval(), bonusSpawnInterval));
-    }
-
-    /**
      * Validates the settings against the actual number of players.
      *
      * @param playerCount actual number of participating players
@@ -66,9 +48,5 @@ public record GameStartSettings(
             maxPlayers, gameDurationInSeconds, bonusSpawnInterval);
 
         return new GameConfig(rows, cols, playerCount, treasuresPerPlayer);
-    }
-
-    private static int orDefault(Integer requested, int defaultValue) {
-        return requested != null ? requested : defaultValue;
     }
 }

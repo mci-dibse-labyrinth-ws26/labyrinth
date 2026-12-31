@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * A server event listing the lobby players after a join or change.
- * Corresponds to the message {@code LOBBY_STATE} in protocol standard 2.0.0.
+ * Corresponds to the message {@code LOBBY_STATE} in protocol standard 4.0.0.
  * @param data lobby state
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -31,7 +31,7 @@ public record LobbyStateMessage(
 
     /**
      * The lobby state.
-     * Corresponds to the schema {@code LobbyStateData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code LobbyStateData} in protocol standard 4.0.0.
      * @param players players currently in the lobby
      * @param canStart whether the game can be started
      */

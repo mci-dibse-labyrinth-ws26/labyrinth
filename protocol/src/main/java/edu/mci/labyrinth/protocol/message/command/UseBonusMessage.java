@@ -1,16 +1,17 @@
 package edu.mci.labyrinth.protocol.message.command;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import edu.mci.labyrinth.protocol.message.Message;
+import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.Coordinates;
 import edu.mci.labyrinth.protocol.model.Push;
+import java.util.Map;
 
 /**
- * A client command for using a bonus.
+ * A client command for using a bonus in two steps: first activating it at the start of the
+ * turn, then executing it with a target or a push.
  * @param data bonus-specific payload
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -30,28 +31,53 @@ public record UseBonusMessage(
     }
 
     /**
-     * A bonus payload identified by its required bonusType field.
+     * A bonus payload, either for activating or for executing a bonus.
      */
-    @JsonTypeInfo(
-        use = JsonTypeInfo.Id.NAME,
-        include = JsonTypeInfo.As.PROPERTY,
-        property = "bonusType"
-    )
-    @JsonSubTypes({
-        @JsonSubTypes.Type(value = BeamData.class, name = "BEAM"),
-        @JsonSubTypes.Type(value = SwapData.class, name = "SWAP"),
-        @JsonSubTypes.Type(value = PushFixedData.class, name = "PUSH_FIXED"),
-        @JsonSubTypes.Type(value = PushTwiceData.class, name = "PUSH_TWICE")
-    })
+    @JsonDeserialize(using = UseBonusDataDeserializer.class)
     public sealed interface Data
-        permits BeamData, SwapData, PushFixedData, PushTwiceData {
+        permits ActivateData, BeamData, SwapData, PushFixedData {
+
+        /**
+         * Returns the bonus this payload belongs to.
+         * @return type of the bonus
+         */
+        @JsonProperty("bonusType")
+        BonusType bonusType();
     }
 
     /**
-     * The payload for teleporting a figure.
+     * The payload for activating any bonus in {@code WAITING_FOR_BONUS_USE}.
+     * {@code PUSH_TWICE} is only activated; its pushes are sent with {@code PUSH_TILE}.
+     * Corresponds to the schema {@code UseBonusActivateData} in protocol standard 4.0.0.
+     * @param bonusType bonus to activate
+     */
+    public record ActivateData(BonusType bonusType) implements Data {
+
+        /**
+         * Validates the activation payload.
+         * @throws IllegalArgumentException if bonusType is null
+         */
+        public ActivateData {
+            if (bonusType == null) {
+                throw new IllegalArgumentException("bonusType must not be null");
+            }
+        }
+
+        /**
+         * Returns the parameters, which are always empty for an activation.
+         * @return empty map, written as {@code {}}
+         */
+        @JsonProperty("params")
+        public Map<String, Object> params() {
+            return Map.of();
+        }
+    }
+
+    /**
+     * The payload for executing an activated {@code BEAM}: teleporting the own figure.
+     * Corresponds to the schema {@code UseBonusBeamData} in protocol standard 4.0.0.
      * @param params teleport parameters
      */
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record BeamData(
         @JsonProperty(value = "params", required = true)
         BeamParams params
@@ -65,6 +91,11 @@ public record UseBonusMessage(
             if (params == null) {
                 throw new IllegalArgumentException("params must not be null");
             }
+        }
+
+        @Override
+        public BonusType bonusType() {
+            return BonusType.BEAM;
         }
     }
 
@@ -92,10 +123,10 @@ public record UseBonusMessage(
     }
 
     /**
-     * The payload for swapping player positions.
+     * The payload for executing an activated {@code SWAP}: swapping player positions.
+     * Corresponds to the schema {@code UseBonusSwapData} in protocol standard 4.0.0.
      * @param params swap parameters
      */
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record SwapData(
         @JsonProperty(value = "params", required = true)
         SwapParams params
@@ -109,6 +140,11 @@ public record UseBonusMessage(
             if (params == null) {
                 throw new IllegalArgumentException("params must not be null");
             }
+        }
+
+        @Override
+        public BonusType bonusType() {
+            return BonusType.SWAP;
         }
     }
 
@@ -136,10 +172,10 @@ public record UseBonusMessage(
     }
 
     /**
-     * The payload for pushing a normally fixed row or column.
+     * The payload for executing an activated {@code PUSH_FIXED}: pushing a normally fixed
+     * row or column.
      * @param params push parameters
      */
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public record PushFixedData(
         @JsonProperty(value = "params", required = true)
         Push params
@@ -154,45 +190,10 @@ public record UseBonusMessage(
                 throw new IllegalArgumentException("params must not be null");
             }
         }
-    }
 
-    /**
-     * The payload for enabling an additional push.
-     * @param params empty parameters
-     */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PushTwiceData(
-        @JsonProperty(value = "params", required = true)
-        PushTwiceParams params
-    ) implements Data {
-
-        /**
-         * Validates the additional-push payload.
-         * @throws IllegalArgumentException if params is null
-         */
-        public PushTwiceData {
-            if (params == null) {
-                throw new IllegalArgumentException("params must not be null");
-            }
-        }
-    }
-
-    /**
-     * The explicitly empty parameters for an additional push.
-     */
-    public record PushTwiceParams() {
-
-        /**
-         * Rejects fields because these parameters must be empty.
-         * @param name unexpected field name
-         * @param value unexpected field value
-         * @throws IllegalArgumentException if a field is provided
-         */
-        @JsonAnySetter
-        public void rejectField(String name, Object value) {
-            throw new IllegalArgumentException(
-                "PUSH_TWICE params must be empty"
-            );
+        @Override
+        public BonusType bonusType() {
+            return BonusType.PUSH_FIXED;
         }
     }
 }

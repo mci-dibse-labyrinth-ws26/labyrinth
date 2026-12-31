@@ -12,6 +12,7 @@ import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.message.command.RematchRequestMessage;
 import edu.mci.labyrinth.protocol.message.command.SetAiModeMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
 import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -37,6 +38,7 @@ public final class MessageValidator {
     private static final Map<Class<? extends Message>, String> CLIENT_COMMANDS = Map.of(
             ConnectMessage.class, "CONNECT",
             DisconnectMessage.class, "DISCONNECT",
+            UpdateLobbySettingsMessage.class, "UPDATE_LOBBY_SETTINGS",
             StartGameMessage.class, "START_GAME",
             PushTileMessage.class, "PUSH_TILE",
             MoveFigureMessage.class, "MOVE_FIGURE",

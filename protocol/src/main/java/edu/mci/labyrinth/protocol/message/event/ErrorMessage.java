@@ -8,7 +8,7 @@ import edu.mci.labyrinth.protocol.model.ErrorCode;
 
 /**
  * A server event rejecting a command of the receiving client.
- * Corresponds to the message {@code ERROR} in protocol standard 2.0.0.
+ * Corresponds to the message {@code ERROR} in protocol standard 4.0.0.
  * @param data error details
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -29,7 +29,7 @@ public record ErrorMessage(
 
     /**
      * The error details.
-     * Corresponds to the schema {@code ErrorData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code ErrorData} in protocol standard 4.0.0.
      * @param errorCode standardized error code
      * @param correlationType type of the rejected command, which may also be an unknown type;
      * identifies the command type only, not a single request

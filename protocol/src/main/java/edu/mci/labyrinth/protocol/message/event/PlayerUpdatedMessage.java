@@ -7,7 +7,7 @@ import edu.mci.labyrinth.protocol.message.Message;
 
 /**
  * A server event with a partial status change of one player.
- * Corresponds to the message {@code PLAYER_UPDATED} in protocol standard 2.0.0.
+ * Corresponds to the message {@code PLAYER_UPDATED} in protocol standard 4.0.0.
  * @param data changed player status
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -28,7 +28,7 @@ public record PlayerUpdatedMessage(
 
     /**
      * The changed player status; only the changed flags are present.
-     * Corresponds to the schema {@code PlayerUpdatedData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code PlayerUpdatedData} in protocol standard 4.0.0.
      * @param playerId identifier of the changed player
      * @param isAiControlled whether the client-side AI controls the player;
      * optional, null when unchanged and then omitted

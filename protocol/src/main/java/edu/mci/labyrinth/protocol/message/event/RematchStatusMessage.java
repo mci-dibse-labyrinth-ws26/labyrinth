@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * A server event with the rematch commitments and whether the lobby is open again.
- * Corresponds to the message {@code REMATCH_STATUS} in protocol standard 2.0.0.
+ * Corresponds to the message {@code REMATCH_STATUS} in protocol standard 4.0.0.
  * @param data rematch status
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -30,7 +30,7 @@ public record RematchStatusMessage(
 
     /**
      * The rematch status.
-     * Corresponds to the schema {@code RematchStatusData} in protocol standard 2.0.0.
+     * Corresponds to the schema {@code RematchStatusData} in protocol standard 4.0.0.
      * @param readyPlayerIds identifiers of the players ready for a rematch; may be empty
      * @param timeoutSecondsRemaining seconds left in the priority window of the previous players
      * @param isOpenForNewPlayers whether new players may join the lobby

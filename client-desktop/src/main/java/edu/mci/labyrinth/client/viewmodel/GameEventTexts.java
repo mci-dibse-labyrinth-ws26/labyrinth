@@ -5,6 +5,8 @@ import edu.mci.labyrinth.core.BonusType;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import java.util.Objects;
 
 /**
@@ -12,10 +14,8 @@ import java.util.Objects;
  *
  * <p>Every text names who did something. For the own player it speaks to the player directly
  * ("Du ziehst …"), for others it uses their name ("Anna zieht …"). Rows and columns are
- * counted from 0, like the coordinates of the standard (Pflichtenheft 1.5). Free text the server
- * sends, such as the reason for a removal or the end of the game, is translated where the
- * values are known (Pflichtenheft 9.8) and replaced by a general text otherwise, because servers
- * of other groups may use other values (F-314).
+ * counted from 0, like the coordinates of the standard (Pflichtenheft 1.5). The reasons for a
+ * removal and for the end of the game are fixed values of the standard, each with its own text.
  */
 public final class GameEventTexts {
 
@@ -91,7 +91,7 @@ public final class GameEventTexts {
      *
      * @param name name of the player who found it
      * @param own whether it is the own player
-     * @param treasureName name of the treasure as sent by the server
+     * @param treasureName name of the treasure
      * @return for example {@code Anna hat einen Schatz gefunden: Krone.}
      */
     public static String treasureFound(String name, boolean own, String treasureName) {
@@ -135,14 +135,14 @@ public final class GameEventTexts {
      * @param reason reason sent by the server, for example {@code TIMEOUT}
      * @return for example {@code Anna wurde wegen Zeitüberschreitung entfernt.}
      */
-    public static String playerRemoved(String name, boolean own, String reason) {
+    public static String playerRemoved(
+            String name, boolean own, PlayerDisconnectedReason reason) {
         String who = own ? "Du wurdest" : name + " wurde";
         return switch (reason) {
-            case "TIMEOUT" -> who + " wegen Zeitüberschreitung entfernt.";
-            case "LEFT" -> own ? "Du hast die Partie verlassen." : name
+            case TIMEOUT -> who + " wegen Zeitüberschreitung entfernt.";
+            case LEFT -> own ? "Du hast die Partie verlassen." : name
                     + " hat die Partie verlassen.";
-            case "PROTOCOL_VIOLATION" -> who + " wegen fehlerhafter Nachrichten entfernt.";
-            default -> who + " aus der Partie entfernt.";
+            case PROTOCOL_VIOLATION -> who + " wegen fehlerhafter Nachrichten entfernt.";
         };
     }
 
@@ -240,16 +240,14 @@ public final class GameEventTexts {
      * @param own whether the own player won
      * @return for example {@code Die Spielzeit ist abgelaufen. Gewonnen hat Anna.}
      */
-    public static String result(String reason, String winner, boolean own) {
+    public static String result(GameOverReason reason, String winner, boolean own) {
         String won = own ? "Du hast gewonnen!" : "Gewonnen hat " + winner + ".";
         return switch (reason) {
-            case "HOME_REACHED_ALL_TREASURES" -> own
+            case HOME_REACHED_ALL_TREASURES -> own
                     ? "Du hast alle Schätze gefunden und bist zurück in deiner Startecke. " + won
                     : winner + " hat alle Schätze gefunden und ist zurück in der Startecke.";
-            case "TIME_UP" -> "Die Spielzeit ist abgelaufen. " + won;
-            case "TOO_FEW_PLAYERS" -> "Es sind zu wenige Spieler übrig. " + won;
-            case "ADMIN_ABORT" -> "Der Spielleiter hat die Partie abgebrochen. " + won;
-            default -> "Die Partie ist beendet. " + won;
+            case TIME_UP -> "Die Spielzeit ist abgelaufen. " + won;
+            case TOO_FEW_PLAYERS -> "Es sind zu wenige Spieler übrig. " + won;
         };
     }
 

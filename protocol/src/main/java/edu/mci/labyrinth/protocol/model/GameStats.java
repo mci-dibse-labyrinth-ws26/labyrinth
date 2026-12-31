@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /**
  * Key figures of one player at the end of a game.
- * Corresponds to the schema {@code GameStats} in protocol standard 2.0.0.
+ * Corresponds to the schema {@code GameStats} in protocol standard 4.0.0.
  * @param stepsTaken number of fields the player moved across
  * @param tilesPushed number of pushes performed by the player
  * @param treasuresCollected number of treasures the player collected

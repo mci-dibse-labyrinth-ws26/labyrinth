@@ -1,7 +1,6 @@
 package edu.mci.labyrinth.client.viewmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.mci.labyrinth.client.net.ErrorTexts;
@@ -10,6 +9,8 @@ import edu.mci.labyrinth.core.Direction;
 import edu.mci.labyrinth.core.Position;
 import edu.mci.labyrinth.core.Push;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import java.util.Arrays;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,13 +58,11 @@ class GameEventTextsTest {
     @Test
     void explainsWhyAPlayerIsGone() {
         assertEquals("Anna wurde wegen Zeitüberschreitung entfernt.",
-                GameEventTexts.playerRemoved("Anna", false, "TIMEOUT"));
+                GameEventTexts.playerRemoved("Anna", false, PlayerDisconnectedReason.TIMEOUT));
         assertEquals("Anna hat die Partie verlassen.",
-                GameEventTexts.playerRemoved("Anna", false, "LEFT"));
+                GameEventTexts.playerRemoved("Anna", false, PlayerDisconnectedReason.LEFT));
         assertEquals("Du wurdest wegen fehlerhafter Nachrichten entfernt.",
-                GameEventTexts.playerRemoved("Julia", true, "PROTOCOL_VIOLATION"));
-        assertEquals("Anna wurde aus der Partie entfernt.",
-                GameEventTexts.playerRemoved("Anna", false, "KICKED"));
+                GameEventTexts.playerRemoved("Julia", true, PlayerDisconnectedReason.PROTOCOL_VIOLATION));
         assertEquals("Anna reagiert nicht und wird in 3 s entfernt.",
                 GameEventTexts.timeoutWarning("Anna", false, 3));
         assertTrue(GameEventTexts.timeoutWarning("Julia", true, 3).startsWith("Du reagierst"));
@@ -104,21 +103,15 @@ class GameEventTextsTest {
 
     @Test
     @Tag("F-310")
-    @Tag("F-314")
-    void explainsTheEndOfTheGameAndKeepsUnknownReasonsGeneral() {
+    void explainsTheEndOfTheGame() {
         assertEquals("Anna hat alle Schätze gefunden und ist zurück in der Startecke.",
-                GameEventTexts.result("HOME_REACHED_ALL_TREASURES", "Anna", false));
+                GameEventTexts.result(GameOverReason.HOME_REACHED_ALL_TREASURES, "Anna", false));
         assertEquals("Du hast alle Schätze gefunden und bist zurück in deiner Startecke. "
                 + "Du hast gewonnen!",
-                GameEventTexts.result("HOME_REACHED_ALL_TREASURES", "Julia", true));
+                GameEventTexts.result(GameOverReason.HOME_REACHED_ALL_TREASURES, "Julia", true));
         assertEquals("Die Spielzeit ist abgelaufen. Gewonnen hat Anna.",
-                GameEventTexts.result("TIME_UP", "Anna", false));
+                GameEventTexts.result(GameOverReason.TIME_UP, "Anna", false));
         assertEquals("Es sind zu wenige Spieler übrig. Du hast gewonnen!",
-                GameEventTexts.result("TOO_FEW_PLAYERS", "Julia", true));
-        assertEquals("Der Spielleiter hat die Partie abgebrochen. Gewonnen hat Anna.",
-                GameEventTexts.result("ADMIN_ABORT", "Anna", false));
-        assertEquals("Die Partie ist beendet. Gewonnen hat Anna.",
-                GameEventTexts.result("METEOR", "Anna", false));
-        assertFalse(GameEventTexts.result("METEOR", "Anna", false).contains("METEOR"));
+                GameEventTexts.result(GameOverReason.TOO_FEW_PLAYERS, "Julia", true));
     }
 }

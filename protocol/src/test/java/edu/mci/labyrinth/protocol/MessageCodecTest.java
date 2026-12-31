@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.command.ConnectMessage;
 import edu.mci.labyrinth.protocol.message.command.StartGameMessage;
+import edu.mci.labyrinth.protocol.message.command.UpdateLobbySettingsMessage;
+import edu.mci.labyrinth.protocol.model.BoardSize;
+import edu.mci.labyrinth.protocol.model.BonusType;
+import edu.mci.labyrinth.protocol.model.GameSettings;
 import edu.mci.labyrinth.protocol.message.command.PushTileMessage;
 import edu.mci.labyrinth.protocol.model.Direction;
 import edu.mci.labyrinth.protocol.model.Push;
@@ -18,6 +22,7 @@ import edu.mci.labyrinth.protocol.message.command.UseBonusMessage;
 import edu.mci.labyrinth.protocol.codec.InvalidMessageException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import edu.mci.labyrinth.protocol.model.Tile;
 import java.util.List;
@@ -137,33 +142,101 @@ class MessageCodecTest {
     }
 
     @Test
-    void convertsStartGameMessageInBothDirections() throws Exception {
+    @Tag("M-09")
+    void convertsUpdateLobbySettingsMessageInBothDirections() throws Exception {
+        // AsyncAPI 4.0.0: UPDATE_LOBBY_SETTINGS, example "update_lobby_settings".
         String json = """
         {
-          "type": "START_GAME",
+          "type": "UPDATE_LOBBY_SETTINGS",
           "data": {
-            "boardSize": {
-              "rows": 7,
-              "cols": 7
-            },
-            "maxPlayers": 4,
-            "treasureCardCount": 6,
-            "gameDurationInSeconds": 1800,
-            "turnTimeoutInSeconds": 30,
-            "bonusSpawnInterval": 3
+            "settings": {
+              "boardSize": {
+                "rows": 7,
+                "cols": 7
+              },
+              "maxPlayers": 3,
+              "treasureCardCount": 6,
+              "gameDurationInSeconds": 1800,
+              "turnTimeoutInSeconds": 30,
+              "bonusSpawnInterval": 3
+            }
           }
         }
         """;
 
-        StartGameMessage expected = new StartGameMessage(
-            new StartGameMessage.Data(
-                new StartGameMessage.BoardSize(7, 7),
-                4,
-                6,
-                1800,
-                30,
-                3
+        UpdateLobbySettingsMessage expected = new UpdateLobbySettingsMessage(
+            new UpdateLobbySettingsMessage.Data(
+                new GameSettings(new BoardSize(7, 7), 3, 6, 1800, 30, 3)
             )
+        );
+
+        // Verify JSON to Java.
+        assertEquals(expected, codec.decode(json));
+
+        // Verify Java to JSON, independently of formatting and field order.
+        assertEquals(
+            mapper.readTree(json),
+            mapper.readTree(codec.encode(expected))
+        );
+    }
+
+    @ParameterizedTest
+    @Tag("V-01")
+    @ValueSource(strings = {
+        // Missing or null settings.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{}}
+        """,
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":null}}
+        """,
+
+        // Incomplete settings: only the changed value.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"maxPlayers":3}}}
+        """,
+
+        // Null instead of a number.
+        """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"boardSize":{"rows":7,"cols":7},"maxPlayers":null,
+        "treasureCardCount":6,"gameDurationInSeconds":1800,"turnTimeoutInSeconds":30,"bonusSpawnInterval":3}}}
+        """
+    })
+    void rejectsIncompleteLobbySettings(String json) {
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
+    void readsInvalidBoardSizeSoThatTheServerCanRejectIt() throws Exception {
+        // The standard requires INVALID_CONFIG for this, so decoding must not fail.
+        String json = """
+        {"type":"UPDATE_LOBBY_SETTINGS","data":{"settings":{"boardSize":{"rows":8,"cols":17},"maxPlayers":4,
+        "treasureCardCount":6,"gameDurationInSeconds":1800,"turnTimeoutInSeconds":30,"bonusSpawnInterval":3}}}
+        """;
+
+        UpdateLobbySettingsMessage message = assertInstanceOf(
+            UpdateLobbySettingsMessage.class,
+            codec.decode(json)
+        );
+
+        assertEquals(new BoardSize(8, 17), message.data().settings().boardSize());
+    }
+
+    @Test
+    void convertsStartGameMessageInBothDirections() throws Exception {
+        String json = """
+        {
+          "type": "START_GAME",
+          "data": {}
+        }
+        """;
+
+        StartGameMessage expected = new StartGameMessage(
+            new StartGameMessage.Data()
         );
 
         // Verify JSON to Java.
@@ -459,22 +532,23 @@ class MessageCodecTest {
         );
     }
 
-    @Test
-    void convertsPushTwiceBonusMessageInBothDirections() throws Exception {
+    @ParameterizedTest
+    @Tag("M-09")
+    @EnumSource(BonusType.class)
+    void convertsBonusActivationInBothDirections(BonusType bonusType) throws Exception {
+        // AsyncAPI 4.0.0: USE_BONUS, like the examples "activate_push_twice" and "activate_beam".
         String json = """
         {
           "type": "USE_BONUS",
           "data": {
-            "bonusType": "PUSH_TWICE",
+            "bonusType": "%s",
             "params": {}
           }
         }
-        """;
+        """.formatted(bonusType.name());
 
         UseBonusMessage expected = new UseBonusMessage(
-            new UseBonusMessage.PushTwiceData(
-                new UseBonusMessage.PushTwiceParams()
-            )
+            new UseBonusMessage.ActivateData(bonusType)
         );
 
         // Verify JSON to Java.
@@ -564,6 +638,28 @@ class MessageCodecTest {
     }
 
     @Test
+    @Tag("V-01")
+    void rejectsSettingsInStartGameData() {
+        // Up to standard 2.0.0 the settings were part of START_GAME.
+        String json = """
+        {
+          "type": "START_GAME",
+          "data": {
+            "boardSize": {
+              "rows": 7,
+              "cols": 7
+            }
+          }
+        }
+        """;
+
+        assertThrows(
+            InvalidMessageException.class,
+            () -> codec.decode(json)
+        );
+    }
+
+    @Test
     void rejectsAdditionalFieldsInDisconnectData() {
         String json = """
         {
@@ -597,6 +693,21 @@ class MessageCodecTest {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)
+        );
+    }
+
+    @Test
+    @Tag("M-09")
+    void namesTheBonusOfEveryExecution() {
+        assertEquals(BonusType.BEAM, new UseBonusMessage.BeamData(
+            new UseBonusMessage.BeamParams(new Coordinates(5, 2))).bonusType());
+        assertEquals(BonusType.SWAP, new UseBonusMessage.SwapData(
+            new UseBonusMessage.SwapParams("p-102")).bonusType());
+        assertEquals(BonusType.PUSH_FIXED, new UseBonusMessage.PushFixedData(
+            new Push(0, 2, 2, Direction.DOWN)).bonusType());
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new UseBonusMessage.ActivateData(null)
         );
     }
 
@@ -695,33 +806,9 @@ class MessageCodecTest {
         """,
         """
         {"type":"REMATCH_REQUEST","data":{"ready":null}}
-        """,
-
-        // Missing or null board size.
-        """
-        {"type":"START_GAME","data":{}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":null}}
-        """,
-
-        // Missing board dimensions.
-        """
-        {"type":"START_GAME","data":{"boardSize":{"cols":7}}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":7}}}
-        """,
-
-        // Null board dimensions.
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":null,"cols":7}}}
-        """,
-        """
-        {"type":"START_GAME","data":{"boardSize":{"rows":7,"cols":null}}}
         """
     })
-    void rejectsMissingOrNullConfigurationFields(String json) {
+    void rejectsMissingOrNullReadiness(String json) {
         assertThrows(
             InvalidMessageException.class,
             () -> codec.decode(json)
@@ -780,12 +867,28 @@ class MessageCodecTest {
         {"type":"USE_BONUS","data":{"bonusType":"PUSH_TWICE"}}
         """,
 
-        // Missing bonus targets.
+        // Null, numeric or lower-case bonus type.
         """
-        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":{}}}
+        {"type":"USE_BONUS","data":{"bonusType":null,"params":{}}}
         """,
         """
-        {"type":"USE_BONUS","data":{"bonusType":"SWAP","params":{}}}
+        {"type":"USE_BONUS","data":{"bonusType":0,"params":{}}}
+        """,
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"beam","params":{}}}
+        """,
+
+        // Parameters that are not an object.
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":[]}}
+        """,
+
+        // Parameters of another bonus must not count as an activation.
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"BEAM","params":{"targetPlayerId":"p-102"}}}
+        """,
+        """
+        {"type":"USE_BONUS","data":{"bonusType":"SWAP","params":{"targetCoordinates":{"row":5,"column":2}}}}
         """,
 
         // Missing individual push parameters.

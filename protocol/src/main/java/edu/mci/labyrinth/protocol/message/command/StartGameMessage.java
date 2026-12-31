@@ -1,13 +1,13 @@
 package edu.mci.labyrinth.protocol.message.command;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import edu.mci.labyrinth.protocol.message.Message;
 
 /**
- * A client command for configuring and starting a game.
- * @param data game configuration
+ * A client command for starting a game with the current lobby settings.
+ * @param data empty payload
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record StartGameMessage(
@@ -26,53 +26,21 @@ public record StartGameMessage(
     }
 
     /**
-     * The requested game configuration.
-     * @param boardSize requested board dimensions
-     * @param maxPlayers player limit, or null when omitted
-     * @param treasureCardCount treasures per player, or null when omitted
-     * @param gameDurationInSeconds game duration, or null when omitted
-     * @param turnTimeoutInSeconds turn timeout, or null when omitted
-     * @param bonusSpawnInterval round interval, or null when omitted
+     * An explicitly empty payload.
      */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Data(
-        @JsonProperty(value = "boardSize", required = true)
-        BoardSize boardSize,
-
-        Integer maxPlayers,
-        Integer treasureCardCount,
-        Integer gameDurationInSeconds,
-        Integer turnTimeoutInSeconds,
-        Integer bonusSpawnInterval
-    ) {
+    public record Data() {
 
         /**
-         * Validates the required board size.
-         *
-         * @throws IllegalArgumentException if boardSize is null
+         * Rejects fields because this payload must be empty.
+         * @param name unexpected field name
+         * @param value unexpected field value
+         * @throws IllegalArgumentException if a field is provided
          */
-        public Data {
-            if (boardSize == null) {
-                throw new IllegalArgumentException(
-                    "boardSize must not be null"
-                );
-            }
+        @JsonAnySetter
+        public void rejectField(String name, Object value) {
+            throw new IllegalArgumentException(
+                "START_GAME data must be empty"
+            );
         }
-    }
-
-    /**
-     * The requested board dimensions.
-     * @param rows number of rows; odd and at least three
-     * @param cols number of columns; odd and at least three
-     */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record BoardSize(
-        @JsonProperty(value = "rows", required = true)
-        int rows,
-
-        @JsonProperty(value = "cols", required = true)
-        int cols
-    ) {
     }
 }

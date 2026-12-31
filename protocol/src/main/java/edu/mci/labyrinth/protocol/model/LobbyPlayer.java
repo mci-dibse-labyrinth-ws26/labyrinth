@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * A player waiting in the lobby before the game starts.
- * Corresponds to the schema {@code LobbyPlayer} in protocol standard 2.0.0.
+ * Corresponds to the schema {@code LobbyPlayer} in protocol standard 4.0.0.
  * @param playerId opaque player identifier, for example {@code p-101}
  * @param username player name
  * @param playerColor color assigned to the player

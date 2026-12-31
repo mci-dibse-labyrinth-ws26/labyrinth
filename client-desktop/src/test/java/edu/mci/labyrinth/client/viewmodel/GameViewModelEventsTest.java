@@ -22,6 +22,7 @@ import edu.mci.labyrinth.protocol.message.event.TimeoutWarningMessage;
 import edu.mci.labyrinth.protocol.message.event.TreasureFoundMessage;
 import edu.mci.labyrinth.protocol.model.BonusType;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import java.time.Duration;
 import java.util.List;
@@ -117,15 +118,21 @@ class GameViewModelEventsTest {
 
     @Test
     void reportsFoundTreasuresAndTheNextOwnTarget() {
-        game.server.deliver(new TreasureFoundMessage(new TreasureFoundMessage.Data(ANNA_ID, 4,
-                "Kelch", 10)));
+        game.server.deliver(new TreasureFoundMessage(new TreasureFoundMessage.Data(ANNA_ID, 4, 10)));
         assertEquals("Anna hat einen Schatz gefunden: Kelch.", last());
 
-        game.server.sendNextTreasure(7, "Buch", 2);
+        game.server.sendNextTreasure(7, 2);
         assertEquals("Dein nächstes Ziel: Buch.", last());
 
-        game.server.sendNextTreasure(null, null, 0);
+        game.server.sendNextTreasure(null, 0);
         assertEquals("Alle Schätze gefunden. Zurück zu deiner Startecke!", last());
+    }
+
+    @Test
+    void reportsAFoundTreasureWithAnUnknownIdentifier() {
+        game.server.deliver(new TreasureFoundMessage(new TreasureFoundMessage.Data(ANNA_ID, 30, 10)));
+
+        assertEquals("Anna hat einen Schatz gefunden: unbekannt.", last());
     }
 
     @Test
@@ -136,7 +143,7 @@ class GameViewModelEventsTest {
         Treasure treasure = game.board.tileAt(field).treasure();
 
         game.server.deliver(new TreasureFoundMessage(new TreasureFoundMessage.Data(ANNA_ID,
-                treasure.id(), treasure.name(), 10)));
+                treasure.id(), 10)));
         game.positions.put(PlayerColor.BLUE, field);
         game.clock.advance(Duration.ofSeconds(4));
         game.nextTurn(JULIA_ID);
@@ -160,7 +167,7 @@ class GameViewModelEventsTest {
         assertEquals("Anna lässt jetzt die KI spielen.", last());
 
         game.server.deliver(new PlayerDisconnectedMessage(
-                new PlayerDisconnectedMessage.Data(ANNA_ID, "TIMEOUT")));
+                new PlayerDisconnectedMessage.Data(ANNA_ID, PlayerDisconnectedReason.TIMEOUT)));
         assertEquals("Anna wurde wegen Zeitüberschreitung entfernt.", last());
     }
 

@@ -1,9 +1,5 @@
 package edu.mci.labyrinth.server.net;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import edu.mci.labyrinth.protocol.codec.MessageCodec;
 import edu.mci.labyrinth.protocol.message.event.ConnectAckMessage;
 import edu.mci.labyrinth.protocol.message.event.ErrorMessage;
@@ -18,15 +14,17 @@ import edu.mci.labyrinth.protocol.message.event.PlayerUpdatedMessage;
 import edu.mci.labyrinth.protocol.model.TurnState;
 import edu.mci.labyrinth.protocol.message.event.ServerInfoMessage;
 import edu.mci.labyrinth.protocol.model.ErrorCode;
+import edu.mci.labyrinth.protocol.model.GameOverReason;
 import edu.mci.labyrinth.protocol.model.LobbyPlayer;
 import edu.mci.labyrinth.protocol.model.PlayerColor;
+import edu.mci.labyrinth.protocol.model.PlayerDisconnectedReason;
 import edu.mci.labyrinth.server.ManualScheduler;
 import edu.mci.labyrinth.server.TestClock;
+import edu.mci.labyrinth.server.lobby.GameStartSettings;
 import edu.mci.labyrinth.server.lobby.Lobby;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 
@@ -37,7 +35,7 @@ class ConnectionHandlerTest {
     private final TestClock clock = new TestClock();
     private final ManualScheduler scheduler = new ManualScheduler();
     private final Lobby lobby = new Lobby(2);
-    private final ConnectionHandler handler =
+    private ConnectionHandler handler =
         new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler, "1.2.3");
 
     @AfterEach
@@ -410,7 +408,7 @@ class ConnectionHandlerTest {
 
         var membersBefore = lobby.members();
 
-        handler.onMessage(ben, startGameJson(7, 7));
+        handler.onMessage(ben, startGameJson());
 
         assertError(ben, ErrorCode.NOT_ADMIN, "START_GAME");
         assertFalse(lobby.isGameRunning());
@@ -424,7 +422,7 @@ class ConnectionHandlerTest {
 
         var membersBefore = lobby.members();
 
-        handler.onMessage(anna, startGameJson(7, 7));
+        handler.onMessage(anna, startGameJson());
 
         assertError(anna, ErrorCode.NOT_ENOUGH_PLAYERS, "START_GAME");
         assertFalse(lobby.isGameRunning());
@@ -435,12 +433,17 @@ class ConnectionHandlerTest {
     @Tag("V-15")
     @Tag("F-202")
     void rejectsStartGameWithInvalidConfiguration() {
+        // Eight rows are not allowed; the settings come from the server.
+        GameStartSettings invalid = new GameStartSettings(8, 7, 2, 6, 1800, 3);
+        handler = new ConnectionHandler(lobby, new MessageCodec(), clock, scheduler,
+            "1.2.3", true, Duration.ofSeconds(60), invalid);
+
         FakeConnection anna = login("a", "Anna");
         login("b", "Ben");
 
         var membersBefore = lobby.members();
 
-        handler.onMessage(anna, startGameJson(8, 7));
+        handler.onMessage(anna, startGameJson());
 
         assertError(anna, ErrorCode.INVALID_CONFIG, "START_GAME");
         assertFalse(lobby.isGameRunning());
@@ -458,7 +461,7 @@ class ConnectionHandlerTest {
 
         var membersBefore = lobby.members();
 
-        handler.onMessage(anna, startGameJson(7, 7));
+        handler.onMessage(anna, startGameJson());
 
         assertTrue(lobby.isGameRunning());
         assertEquals(membersBefore, lobby.members());
@@ -478,58 +481,13 @@ class ConnectionHandlerTest {
         FakeConnection anna = login("a", "Anna");
         login("b", "Ben");
 
-        handler.onMessage(anna, startGameJson(7, 7));
+        handler.onMessage(anna, startGameJson());
         assertTrue(lobby.isGameRunning());
 
-        handler.onMessage(anna, startGameJson(9, 9));
+        handler.onMessage(anna, startGameJson());
 
         assertError(anna, ErrorCode.INVALID_TURN_PHASE, "START_GAME");
         assertTrue(lobby.isGameRunning());
-    }
-
-    @Test
-    @Tag("A-21")
-    void logsAndIgnoresDeviatingTurnTimeout() {
-        FakeConnection anna = login("a", "Anna");
-        login("b", "Ben");
-
-        Logger logger = (Logger) LoggerFactory.getLogger(
-            ConnectionHandler.class);
-
-        Level previousLevel = logger.getLevel();
-
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-
-        logger.addAppender(appender);
-        logger.setLevel(Level.WARN);
-
-        try {
-            handler.onMessage(anna, """
-                {
-                    "type": "START_GAME",
-                    "data": {
-                        "boardSize": {
-                            "rows": 7,
-                            "cols": 7
-                        },
-                        "turnTimeoutInSeconds": 120
-                    }
-                }
-                """);
-
-            assertTrue(lobby.isGameRunning());
-
-            assertTrue(appender.list.stream().anyMatch(event ->
-                event.getLevel() == Level.WARN
-                    && event.getFormattedMessage().equals(
-                    "Requested turn timeout of 120 s ignored; using 30 s")));
-
-        } finally {
-            logger.detachAppender(appender);
-            logger.setLevel(previousLevel);
-            appender.stop();
-        }
     }
 
     @Test
@@ -601,8 +559,8 @@ class ConnectionHandlerTest {
         scheduler.advance(Duration.ofSeconds(1));
         var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
             ben.received().get(ben.received().size() - 2));
-        assertEquals("PROTOCOL_VIOLATION", removal.data().reason());
-        assertEquals("TOO_FEW_PLAYERS", assertInstanceOf(GameOverMessage.class, ben.last()).data().reason());
+        assertEquals(PlayerDisconnectedReason.PROTOCOL_VIOLATION, removal.data().reason());
+        assertEquals(GameOverReason.TOO_FEW_PLAYERS, assertInstanceOf(GameOverMessage.class, ben.last()).data().reason());
     }
 
     @Test
@@ -615,7 +573,7 @@ class ConnectionHandlerTest {
         assertEquals(ClientConnection.NORMAL_CLOSURE, anna.closeStatus());
         var removal = assertInstanceOf(PlayerDisconnectedMessage.class,
             ben.received().get(ben.received().size() - 2));
-        assertEquals("LEFT", removal.data().reason());
+        assertEquals(PlayerDisconnectedReason.LEFT, removal.data().reason());
         assertInstanceOf(GameOverMessage.class, ben.last());
     }
 
@@ -653,18 +611,8 @@ class ConnectionHandlerTest {
         return "{\"type\":\"CONNECT\",\"data\":{\"username\":\"" + username + "\"}}";
     }
 
-    private static String startGameJson(int rows, int cols) {
-        return """
-            {
-                "type": "START_GAME",
-                "data": {
-                    "boardSize": {
-                        "rows": %d,
-                        "cols": %d
-                    }
-                }
-            }
-            """.formatted(rows, cols);
+    private static String startGameJson() {
+        return "{\"type\":\"START_GAME\",\"data\":{}}";
     }
 
     private static void assertError(FakeConnection connection, ErrorCode code, String type) {
