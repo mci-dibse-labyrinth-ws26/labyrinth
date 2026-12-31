@@ -206,6 +206,27 @@ public boolean isMovableRow(int row) {
   in Tests (nächster Abschnitt).
 - Ob die Javadoc englisch ist, prüft der Build nicht. Das gehört ins Review.
 
+### Statische Analyse
+
+Der Build prüft den Code zusätzlich mit Checkstyle und SpotBugs. Das Regelwerk
+ist bewusst klein: keine Formatierungsvorgaben, nur Regeln gegen echte Fehler.
+Ein Verstoß lässt den Build scheitern; die Meldung nennt Datei und Zeile.
+
+- Keine leeren `catch`-Blöcke. Mindestens protokollieren oder begründen,
+  warum der Fehler egal ist.
+- Strings mit `equals` vergleichen, nicht mit `==`.
+- Wer `equals` überschreibt, überschreibt auch `hashCode` (Records machen
+  beides selbst).
+- Im `switch` kein Durchfallen in den nächsten `case`, außer mit Kommentar
+  `// fall through`.
+- Geschweifte Klammern immer, auch bei einzeiligen `if` und `for`.
+- Keine ungenutzten Imports (IntelliJ: *Code → Optimize Imports*).
+- Übliche Java-Namen: Klassen `PascalCase`, Methoden und Variablen
+  `camelCase`, Konstanten `UPPER_CASE`.
+
+Einzelheiten, Berichte und das optionale IntelliJ-Plugin:
+[`devops.md`, Abschnitt 4.9](docs/devops.md#49-javadoc-und-statische-analyse).
+
 ### Anforderungs-ID in Tests
 
 Jeder Test, der eine Anforderung aus dem Pflichtenheft prüft, nennt ihre

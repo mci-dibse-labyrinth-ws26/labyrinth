@@ -15,6 +15,7 @@ warum wir das tun, steht in [ADR 0001](0001-architekturentscheidungen-festhalten
 | [0007](0007-ci-mit-github-actions.md) | Build und Tests mit GitHub Actions automatisieren | angenommen | 26.10.2026 |
 | [0008](0008-main-mit-ruleset-schuetzen.md) | `main` mit einem Ruleset schützen | angenommen | 11.11.2026 |
 | [0009](0009-plattformtest-per-knopfdruck.md) | Windows und macOS vor Abgaben per Knopfdruck in der Pipeline prüfen | angenommen | 10.12.2026 |
+| [0010](0010-statische-analyse-mit-kleinem-regelwerk.md) | Statische Analyse mit kleinem Regelwerk: Checkstyle und SpotBugs | angenommen | 19.12.2026 |
 
 ## Neue ADR anlegen
 
