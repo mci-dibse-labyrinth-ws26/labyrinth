@@ -29,33 +29,35 @@
     <TextField fx:id="port" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
     <Label text="Verzeichnisadresse" GridPane.rowIndex="2"/>
     <TextField fx:id="directoryUrl" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+      <Label text="Host-Adresse" GridPane.rowIndex="3"/>
+      <TextField fx:id="host" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
 
-    <Label text="Zeilen" GridPane.rowIndex="3"/>
-    <TextField fx:id="rows" GridPane.rowIndex="3" GridPane.columnIndex="1"/>
-    <Label text="Spalten" GridPane.rowIndex="4"/>
-    <TextField fx:id="cols" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
-    <Label text="Maximale Spielerzahl" GridPane.rowIndex="5"/>
-    <TextField fx:id="maxPlayers" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
-    <Label text="Schätze je Spieler" GridPane.rowIndex="6"/>
-    <TextField fx:id="treasuresPerPlayer" GridPane.rowIndex="6" GridPane.columnIndex="1"/>
-    <Label text="Spielzeit (s, 0 = unbegrenzt)" GridPane.rowIndex="7"/>
-    <TextField fx:id="gameDuration" GridPane.rowIndex="7" GridPane.columnIndex="1"/>
-    <Label text="Zug-Zeitlimit" GridPane.rowIndex="8"/>
-    <Label fx:id="turnTimeout" GridPane.rowIndex="8" GridPane.columnIndex="1"/>
-    <Label text="Bonusintervall (Runden)" GridPane.rowIndex="9"/>
-    <TextField fx:id="bonusInterval" GridPane.rowIndex="9" GridPane.columnIndex="1"/>
-    <Label text="Maximale Bonusanzahl" GridPane.rowIndex="10"/>
-    <TextField fx:id="maxBonuses" GridPane.rowIndex="10" GridPane.columnIndex="1"/>
+    <Label text="Zeilen" GridPane.rowIndex="4"/>
+    <TextField fx:id="rows" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
+    <Label text="Spalten" GridPane.rowIndex="5"/>
+    <TextField fx:id="cols" GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+    <Label text="Maximale Spielerzahl" GridPane.rowIndex="6"/>
+    <TextField fx:id="maxPlayers" GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+    <Label text="Schätze je Spieler" GridPane.rowIndex="7"/>
+    <TextField fx:id="treasuresPerPlayer" GridPane.rowIndex="7" GridPane.columnIndex="1"/>
+    <Label text="Spielzeit (s, 0 = unbegrenzt)" GridPane.rowIndex="8"/>
+    <TextField fx:id="gameDuration" GridPane.rowIndex="8" GridPane.columnIndex="1"/>
+    <Label text="Zug-Zeitlimit" GridPane.rowIndex="9"/>
+    <Label fx:id="turnTimeout" GridPane.rowIndex="9" GridPane.columnIndex="1"/>
+    <Label text="Bonusintervall (Runden)" GridPane.rowIndex="10"/>
+    <TextField fx:id="bonusInterval" GridPane.rowIndex="10" GridPane.columnIndex="1"/>
+    <Label text="Maximale Bonusanzahl" GridPane.rowIndex="11"/>
+    <TextField fx:id="maxBonuses" GridPane.rowIndex="11" GridPane.columnIndex="1"/>
     <!-- Inventargröße: fest "unbegrenzt" (Pflichtenheft 6.6, A-18). Bewusst angezeigt, weil F-201
          alle Parameter aus 6.6 verlangt. Kann wieder entfallen: Laut Abweichungsliste zu
          Protokoll 2.0.0 ("Bonusinventar und Nutzungslimit") ist die Inventargröße noch nicht
          gruppenübergreifend abgestimmt. Siehe ServerSettings.INVENTORY_SIZE. -->
-    <Label text="Inventargröße" GridPane.rowIndex="11"/>
-    <Label fx:id="inventorySize" GridPane.rowIndex="11" GridPane.columnIndex="1"/>
-    <Label text="Autostart" GridPane.rowIndex="12"/>
-    <CheckBox fx:id="autostart" GridPane.rowIndex="12" GridPane.columnIndex="1"/>
-    <Label text="Lobby-Countdown (s)" GridPane.rowIndex="13"/>
-    <TextField fx:id="lobbyCountdown" GridPane.rowIndex="13" GridPane.columnIndex="1"/>
+    <Label text="Inventargröße" GridPane.rowIndex="12"/>
+    <Label fx:id="inventorySize" GridPane.rowIndex="12" GridPane.columnIndex="1"/>
+    <Label text="Autostart" GridPane.rowIndex="13"/>
+    <CheckBox fx:id="autostart" GridPane.rowIndex="13" GridPane.columnIndex="1"/>
+    <Label text="Lobby-Countdown (s)" GridPane.rowIndex="14"/>
+    <TextField fx:id="lobbyCountdown" GridPane.rowIndex="14" GridPane.columnIndex="1"/>
   </GridPane>
 
   <ListView fx:id="errors" prefHeight="110" styleClass="errors"/>

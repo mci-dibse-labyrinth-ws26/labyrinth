@@ -32,7 +32,7 @@ class GameServerDirectoryTest {
     }
 
     private ServerSettings settingsFor(String directoryUrl) {
-        return new ServerSettings("Gruppe 6", 9000, directoryUrl, 7, 7, 4, 6, 1800, 3, 3,
+        return new ServerSettings("Gruppe 6", 9000, directoryUrl, "", 7, 7, 4, 6, 1800, 3, 3,
                 false, 60);
     }
 

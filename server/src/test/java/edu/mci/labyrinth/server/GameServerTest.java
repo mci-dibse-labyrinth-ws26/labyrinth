@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class GameServerTest {
 
     private static final ServerSettings TWO_SEATS = new ServerSettings("Test", 9000,
-            "http://localhost:8080", 7, 7, 2, 6, 1800, 3, 3, false, 60);
+            "http://localhost:8080", "", 7, 7, 2, 6, 1800, 3, 3, false, 60);
 
     private GameServer server;
 
@@ -75,7 +75,7 @@ class GameServerTest {
     @Tag("F-201")
     @Tag("A-36")
     void passesGameValuesFromServerWindow() {
-        ServerSettings settings = new ServerSettings("Test", 9000, "http://localhost:8080",
+        ServerSettings settings = new ServerSettings("Test", 9000, "http://localhost:8080","",
                 9, 11, 3, 5, 600, 4, 2, false, 30);
 
         GameStartSettings gameSettings = GameServer.toGameStartSettings(settings);

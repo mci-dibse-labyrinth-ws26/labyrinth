@@ -10,6 +10,8 @@ import java.util.Objects;
  * @param serverName name shown in the directory, 1 to 32 characters
  * @param port port of the WebSocket endpoint
  * @param directoryUrl address of the shared directory server, an http or https URL
+ * @param host address clients use to reach this server; empty for the default, the first
+ *     non-local IPv4 address (A-45)
  * @param rows number of rows, odd and between 3 and 15
  * @param cols number of columns, odd and between 3 and 15
  * @param maxPlayers number of seats in the lobby, 2 to 4
@@ -24,6 +26,7 @@ public record ServerSettings(
         String serverName,
         int port,
         String directoryUrl,
+        String host,
         int rows,
         int cols,
         int maxPlayers,
@@ -50,17 +53,19 @@ public record ServerSettings(
 
     /** Default values of all settings (Pflichtenheft 6.6). */
     public static final ServerSettings DEFAULTS = new ServerSettings(
-            "Labyrinth Gruppe 6", 9000, "http://localhost:8080",
+            "Labyrinth Gruppe 6", 9000, "http://localhost:8080","",
             7, 7, 4, 6, 1800, 3, 3, true, 60);
 
     /**
      * Checks that the text values are present.
      *
-     * @throws NullPointerException if the server name or directory address is null
+     * @throws NullPointerException if the server name, directory address or host is null
      */
     public ServerSettings {
         Objects.requireNonNull(serverName, "Server name must not be null");
         Objects.requireNonNull(directoryUrl, "Directory URL must not be null");
+        Objects.requireNonNull(host, "Host must not be null");
+
     }
 
     /**
@@ -76,6 +81,7 @@ public record ServerSettings(
         values.put(SettingKey.SERVER_NAME, serverName);
         values.put(SettingKey.PORT, Integer.toString(port));
         values.put(SettingKey.DIRECTORY_URL, directoryUrl);
+        values.put(SettingKey.HOST, host);
         values.put(SettingKey.ROWS, Integer.toString(rows));
         values.put(SettingKey.COLS, Integer.toString(cols));
         values.put(SettingKey.MAX_PLAYERS, Integer.toString(maxPlayers));
