@@ -227,6 +227,20 @@ Ein Verstoß lässt den Build scheitern; die Meldung nennt Datei und Zeile.
 Einzelheiten, Berichte und das optionale IntelliJ-Plugin:
 [`devops.md`, Abschnitt 4.9](docs/devops.md#49-javadoc-und-statische-analyse).
 
+### KI-Werkzeuge
+
+KI-Werkzeuge wie Copilot, ChatGPT oder Claude sind erlaubt. Verantwortlich für
+den Code ist immer, wer ihn einreicht, egal wie er entstanden ist.
+
+- Nur Code einreichen, den du verstehst und im Review erklären kannst.
+- Vorschläge prüfen wie fremden Code: Passt er zu Pflichtenheft, Standard und
+  Spielregeln? Gibt es die verwendeten Methoden und Bibliotheken wirklich?
+- Tests prüfen das gewünschte Verhalten, nicht nur das, was der Code gerade
+  macht.
+
+Eine eigene Kennzeichnung ist nicht nötig: Jeder Pull Request wird gleich
+gründlich geprüft.
+
 ### Anforderungs-ID in Tests
 
 Jeder Test, der eine Anforderung aus dem Pflichtenheft prüft, nennt ihre
@@ -252,6 +266,21 @@ Eine Aufgabe ist fertig, wenn der Code reviewt ist, Tests vorhanden und grün
 sind, die Javadoc vollständig ist, die Pipeline grün ist und die
 Anforderungs-ID im Ticket verknüpft ist. Dokumente prüft zusätzlich das
 Qualitätsmanagement. Die Checkliste der PR-Vorlage fragt das ab.
+
+## Bugs
+
+Jeder Bug bekommt ein Jira-Ticket vom Typ *Bug* und ein Label für die Schwere:
+
+| Label | Wann | Behebung |
+|---|---|---|
+| `schwere-kritisch` | Absturz, Sicherheitslücke, MUSS-Anforderung verletzt, `main` rot | sofort |
+| `schwere-hoch` | MUSS-Anforderung beeinträchtigt, es gibt einen Umweg | in der laufenden Phase |
+| `schwere-mittel` | SOLL-Anforderung oder Komfort betroffen | einplanen |
+| `schwere-niedrig` | Kosmetik | bei Gelegenheit |
+
+Wer den Bug findet, schlägt die Schwere vor. Das Qualitätsmanagement bestätigt
+sie im wöchentlichen Meeting; Kritisches kommt sofort in den Team-Chat. Bei
+Uneinigkeit entscheidet das Gruppenmanagement.
 
 ## Was nicht erlaubt ist
 
