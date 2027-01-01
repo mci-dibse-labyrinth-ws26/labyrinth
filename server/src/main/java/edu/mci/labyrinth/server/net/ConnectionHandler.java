@@ -85,6 +85,8 @@ public final class ConnectionHandler {
     private final Map<String, ClientSession> sessions = new ConcurrentHashMap<>();
     // Separate delivery registry: the game worker never acquires the handler monitor.
     private final Map<String, ClientConnection> gameRecipients = new ConcurrentHashMap<>();
+    // True on the game worker while it sends a game event, see onClose.
+    private final ThreadLocal<Boolean> deliveringGameEvent = ThreadLocal.withInitial(() -> false);
     private GameSession gameSession;
     private boolean stopped;
     private GameSetup gameSetup;
@@ -243,9 +245,21 @@ public final class ConnectionHandler {
     /**
      * Forgets a closed connection and informs the lobby or the active game (A-21, A-40).
      *
+     * <p>If sending fails, the network layer may report the closed connection on the sending
+     * thread. When that is the game worker, the work is handed to the scheduler: the worker must
+     * not wait for this handler, because the handler may be waiting for the worker (NF-04).
+     *
      * @param connection the closed connection
      */
-    public synchronized void onClose(ClientConnection connection) {
+    public void onClose(ClientConnection connection) {
+        if (deliveringGameEvent.get()) {
+            scheduler.schedule(() -> forgetConnection(connection), Duration.ZERO);
+        } else {
+            forgetConnection(connection);
+        }
+    }
+
+    private synchronized void forgetConnection(ClientConnection connection) {
         ClientSession session = sessions.remove(connection.id());
 
         if (session != null) {
@@ -525,13 +539,18 @@ public final class ConnectionHandler {
 
     // Called on the session worker; never synchronize on this handler here.
     private void deliverGameEvent(String recipient, Message message) {
-        if (recipient == null) {
-            gameRecipients.values().forEach(connection -> sendGameEvent(connection, message));
-        } else {
-            ClientConnection connection = gameRecipients.get(recipient);
-            if (connection != null) {
-                sendGameEvent(connection, message);
+        deliveringGameEvent.set(true);
+        try {
+            if (recipient == null) {
+                gameRecipients.values().forEach(connection -> sendGameEvent(connection, message));
+            } else {
+                ClientConnection connection = gameRecipients.get(recipient);
+                if (connection != null) {
+                    sendGameEvent(connection, message);
+                }
             }
+        } finally {
+            deliveringGameEvent.remove();
         }
     }
 
